@@ -28,7 +28,7 @@ import { findPendingChecklistDispatchByPhone, recordChecklistResponse } from "@/
 import { processarMensagemDeGrupo } from "@/services/freight/groupMessageIntake";
 import { processGroupFuel } from "@/services/fuel/groupFuelIntake";
 import { processOperationalObservation } from "@/services/whatsapp/groupObservationIntake";
-import { resolverIntencaoComercialLanding, mensagemConfirmacaoOferta, MENSAGEM_INTERESSE_EMPRESAS } from "@/lib/mercadopago/landingIntent";
+import { resolverIntencaoComercialLandingDetalhada, mensagemConfirmacaoOferta, MENSAGEM_INTERESSE_EMPRESAS } from "@/lib/mercadopago/landingIntent";
 import { mensagemOpcoesContratacao } from "@/lib/mercadopago/whatsappCheckout";
 import { buildCheckoutLinkUrl } from "@/services/whatsapp/checkoutLinkToken";
 import { isOfertaPlano, type OfertaPlano } from "@/lib/mercadopago/catalog";
@@ -392,7 +392,9 @@ export async function POST(request: Request) {
   let sessaoCriadaAgora: Awaited<ReturnType<typeof updateOnboardingSession>> | null = null;
   if (isNew) {
     // resolveOrCreateUserByPhone já criou a sessão de onboarding em awaiting_name.
-    const intencaoComercial = resolverIntencaoComercialLanding(textoDireto);
+    const intencaoDetalhada = resolverIntencaoComercialLandingDetalhada(textoDireto);
+    const intencaoComercial = intencaoDetalhada === "EMPRESAS" ? "EMPRESAS" : intencaoDetalhada?.plano ?? null;
+    const metodoPretendido = intencaoDetalhada !== "EMPRESAS" ? intencaoDetalhada?.metodo : undefined;
 
     // Lead "Empresas" mantém o fluxo de sempre — sem demo, direto pro
     // cadastro completo de 11 perguntas (decisão confirmada com o Rafael:
@@ -422,7 +424,11 @@ export async function POST(request: Request) {
 
     sessaoCriadaAgora = await updateOnboardingSession(admin, userId, {
       state: "awaiting_demo_choice",
-      collectedData: { companyId: empresaMinima.id, ...(intencaoComercial ? { ofertaPretendida: intencaoComercial } : {}) },
+      collectedData: {
+        companyId: empresaMinima.id,
+        ...(intencaoComercial ? { ofertaPretendida: intencaoComercial } : {}),
+        ...(metodoPretendido ? { metodoPretendido } : {}),
+      },
     });
     await enviarRespostaOnboarding(phoneE164, askDemoChoice()).catch((err) => logZapiSendFailure(err, phoneE164, "demo_menu_inicial"));
     const temPedido = Boolean(body.audio || body.image || body.document || (textoDireto && resolverEscolhaDemo(textoDireto) && !ehAtalhoDemo(textoDireto)));
@@ -447,7 +453,7 @@ export async function POST(request: Request) {
 
   // ── Menu de demo pré-cadastro (inversão do funil, 09/2026) ──────────────
 
-  const pedidoComercialDemo = Boolean(resolverIntencaoComercialLanding(textoDireto)
+  const pedidoComercialDemo = Boolean(resolverIntencaoComercialLandingDetalhada(textoDireto)
     || (textoDireto && PARECE_QUERER_ASSINAR.test(textoDireto))
     || (entradaOnboarding && [CTA_DEMO_VER_PLANOS, ...BOTOES_PLANO.map(b => b.id)].includes(entradaOnboarding)));
   if (session.state === "awaiting_demo_choice" && !pedidoComercialDemo) {
@@ -500,8 +506,12 @@ export async function POST(request: Request) {
       await updateOnboardingSession(admin,userId,{collectedData:{...collectedDataAtual,demoTrack}});
       if((botaoTocado ?? entradaOnboarding)==="demo_doc_escolher"){await sendWhatsappText(phoneE164,demoAction.text);return NextResponse.json({ok:true});}
     }
-    const ofertaEscolhida = BOTOES_PLANO.find(b => b.id === botaoTocado)?.oferta
-      ?? resolverIntencaoComercialLanding(textoDireto);
+    const botaoPlano = BOTOES_PLANO.find(b => b.id === botaoTocado)?.oferta;
+    const ofertaDetalhada = botaoPlano !== undefined
+      ? { plano: botaoPlano }
+      : resolverIntencaoComercialLandingDetalhada(textoDireto);
+    const ofertaEscolhida = ofertaDetalhada === "EMPRESAS" ? "EMPRESAS" : ofertaDetalhada?.plano;
+    const metodoEscolhido = ofertaDetalhada !== "EMPRESAS" ? ofertaDetalhada?.metodo : undefined;
 
     // Contratação tem prioridade sobre a demo e sobre o bloqueio de trial.
     if (ofertaEscolhida && ofertaEscolhida !== "EMPRESAS") {
@@ -511,10 +521,10 @@ export async function POST(request: Request) {
         ...(body.messageId ? { external_message_id: body.messageId } : {})
       }).catch(err => { if (!isUniqueViolation(err)) throw err; });
       try {
-        const link = buildCheckoutLinkUrl(companyIdDemo, ofertaEscolhida);
-        await sendWhatsappText(phoneE164, mensagemOpcoesContratacao(ofertaEscolhida, link));
+        const link = buildCheckoutLinkUrl(companyIdDemo, ofertaEscolhida, metodoEscolhido);
+        await sendWhatsappText(phoneE164, mensagemOpcoesContratacao(ofertaEscolhida, link, metodoEscolhido));
         await appendMessage(admin, { conversation_id: conversa.id, company_id: companyIdDemo, user_id: userId,
-          role: "assistant", direction: "outbound", content: `${mensagemConfirmacaoOferta(ofertaEscolhida)}\nLink de contratação enviado (token omitido).`, content_type: "text" });
+          role: "assistant", direction: "outbound", content: `${mensagemConfirmacaoOferta(ofertaEscolhida, metodoEscolhido)}\nLink de contratação enviado (token omitido).`, content_type: "text" });
         await updateOnboardingSession(admin, userId, { collectedData: { ...collectedDataAtual, awaitingPlanChoice: false } });
       } catch (err) {
         logZapiSendFailure(err, phoneE164, "demo_checkout_link");
@@ -675,8 +685,9 @@ export async function POST(request: Request) {
         // carrega companyId + a chave do plano, nunca um valor).
         const ofertaPretendida = collectedDataAtual.ofertaPretendida;
         if (empresaFinalizada && typeof ofertaPretendida === "string" && isOfertaPlano(ofertaPretendida)) {
-          const link = buildCheckoutLinkUrl(empresaFinalizada.id, ofertaPretendida);
-          await sendWhatsappText(phoneE164, mensagemOpcoesContratacao(ofertaPretendida, link)).catch((err) => logZapiSendFailure(err, phoneE164, "onboarding_link_checkout_landing"));
+          const metodoPretendido = collectedDataAtual.metodoPretendido === "pix" ? "pix" as const : undefined;
+          const link = buildCheckoutLinkUrl(empresaFinalizada.id, ofertaPretendida, metodoPretendido);
+          await sendWhatsappText(phoneE164, mensagemOpcoesContratacao(ofertaPretendida, link, metodoPretendido)).catch((err) => logZapiSendFailure(err, phoneE164, "onboarding_link_checkout_landing"));
         }
 
         // Guia de Primeiros Passos V1 (08/2026, validação 08/2026) —
@@ -845,7 +856,9 @@ export async function POST(request: Request) {
   // abaixo) — faz sentido: pagar é exatamente como se sai de um trial
   // vencido. Preço/entitlement continuam vindo só do catálogo — o texto da
   // mensagem nunca é usado pra nada além de escolher a CHAVE do plano.
-  const intencaoComercial = resolverIntencaoComercialLanding(textoDireto);
+  const intencaoDetalhadaExistente = resolverIntencaoComercialLandingDetalhada(textoDireto);
+  const intencaoComercial = intencaoDetalhadaExistente === "EMPRESAS" ? "EMPRESAS" : intencaoDetalhadaExistente?.plano;
+  const metodoComercial = intencaoDetalhadaExistente !== "EMPRESAS" ? intencaoDetalhadaExistente?.metodo : undefined;
   if (intencaoComercial) {
     await appendMessage(admin, {
       conversation_id: conversation.id,
@@ -861,10 +874,10 @@ export async function POST(request: Request) {
       await sendWhatsappText(phoneE164, MENSAGEM_INTERESSE_EMPRESAS).catch((err) => logZapiSendFailure(err, phoneE164, "landing_empresas_mensagem_interesse_existente"));
     } else {
       try {
-        const link = buildCheckoutLinkUrl(companyId, intencaoComercial);
-        await sendWhatsappText(phoneE164, mensagemOpcoesContratacao(intencaoComercial, link));
+        const link = buildCheckoutLinkUrl(companyId, intencaoComercial, metodoComercial);
+        await sendWhatsappText(phoneE164, mensagemOpcoesContratacao(intencaoComercial, link, metodoComercial));
         await appendMessage(admin, { conversation_id: conversation.id, company_id: companyId, user_id: userId,
-          role: "assistant", direction: "outbound", content: `${mensagemConfirmacaoOferta(intencaoComercial)}\nLink de contratação enviado (token omitido).`, content_type: "text" });
+          role: "assistant", direction: "outbound", content: `${mensagemConfirmacaoOferta(intencaoComercial, metodoComercial)}\nLink de contratação enviado (token omitido).`, content_type: "text" });
       } catch (err) {
         logZapiSendFailure(err, phoneE164, "landing_link_checkout_cliente_existente");
         await sendWhatsappText(phoneE164, "Não consegui enviar seu link de pagamento agora. Responda o nome do plano para tentar novamente.").catch(e => logZapiSendFailure(e, phoneE164, "checkout_fallback"));

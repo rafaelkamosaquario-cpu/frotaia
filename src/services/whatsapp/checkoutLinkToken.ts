@@ -2,6 +2,7 @@ import "server-only";
 import { createSignedToken, verifySignedToken } from "@/lib/security/signedToken";
 import { getWhatsappConfig } from "@/lib/whatsapp/config";
 import type { OfertaPlano } from "@/lib/mercadopago/catalog";
+import type { MetodoCheckout } from "@/lib/mercadopago/paymentOptions";
 import { requiresPanelSetup, panelSetupUrl } from "@/lib/mercadopago/panelSetup";
 
 /**
@@ -18,6 +19,13 @@ import { requiresPanelSetup, panelSetupUrl } from "@/lib/mercadopago/panelSetup"
  * (src/lib/mercadopago/catalog.ts) antes de gerar o checkout real do
  * Mercado Pago — o token não é uma autorização de compra, só identifica a
  * empresa e evita pedir de novo o que o cliente já disse no WhatsApp.
+ *
+ * `metodoPreSelecionado` (opcional) segue o mesmo princípio: só pré-marca o
+ * método de pagamento na UI do `/assinar` (ex.: cliente pediu explicitamente
+ * "pagar por Pix" na landing) — nunca é usado para decidir preço,
+ * entitlement ou pular a validação de `criarCheckoutAction`
+ * (src/app/assinar/actions.ts), que sempre revalida `metodo` contra o
+ * catálogo de novo, independente do que veio no token.
  */
 
 const LINK_TTL_SECONDS = 30 * 60;
@@ -25,12 +33,16 @@ const LINK_TTL_SECONDS = 30 * 60;
 export interface CheckoutLinkPayload extends Record<string, unknown> {
   companyId: string;
   planoPreSelecionado: OfertaPlano;
+  metodoPreSelecionado?: MetodoCheckout;
 }
 
-export function buildCheckoutLinkUrl(companyId: string, planoPreSelecionado: OfertaPlano): string {
+export function buildCheckoutLinkUrl(companyId: string, planoPreSelecionado: OfertaPlano, metodoPreSelecionado?: MetodoCheckout): string {
   if (requiresPanelSetup(planoPreSelecionado)) return panelSetupUrl(planoPreSelecionado);
   const { WHATSAPP_WEBHOOK_SECRET, APP_URL } = getWhatsappConfig();
-  const token = createSignedToken({ companyId, planoPreSelecionado }, LINK_TTL_SECONDS, WHATSAPP_WEBHOOK_SECRET);
+  const payload: CheckoutLinkPayload = metodoPreSelecionado
+    ? { companyId, planoPreSelecionado, metodoPreSelecionado }
+    : { companyId, planoPreSelecionado };
+  const token = createSignedToken(payload, LINK_TTL_SECONDS, WHATSAPP_WEBHOOK_SECRET);
   return `${APP_URL}/assinar?token=${encodeURIComponent(token)}`;
 }
 
