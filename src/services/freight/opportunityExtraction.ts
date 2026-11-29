@@ -66,6 +66,7 @@ export async function extrairOportunidadeDeTexto(texto: string, dataDeHoje: stri
     void registrarUsoIA(client, {
       companyId: null,
       source: "extracao_oportunidade_frete",
+      canal: "whatsapp",
       provider: "anthropic",
       model: resposta.model,
       inputTokens: resposta.usage?.input_tokens ?? null,

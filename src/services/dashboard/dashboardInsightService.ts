@@ -49,6 +49,7 @@ export async function gerarInsightDashboard(
     void registrarUsoIA(registro.client, {
       companyId: registro.companyId,
       source: "dashboard_insight",
+      canal: "painel",
       provider: "anthropic",
       model: resposta.model,
       inputTokens: resposta.usage?.input_tokens ?? null,

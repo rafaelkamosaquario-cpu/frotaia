@@ -80,6 +80,10 @@ export async function transcreverAudio(bytes: Uint8Array, mimeType: string, regi
     void registrarUsoIA(registro.client, {
       companyId: registro.companyId,
       source: "transcricao_audio",
+      // Transcrição só acontece via webhook do WhatsApp hoje — a voz do app
+      // (DriverAssistant.tsx) usa reconhecimento de fala do navegador
+      // (Web Speech API), não chama a OpenAI.
+      canal: "whatsapp",
       provider: "openai",
       model: MODELO_TRANSCRICAO,
       inputTokens: body.usage?.input_tokens ?? null,

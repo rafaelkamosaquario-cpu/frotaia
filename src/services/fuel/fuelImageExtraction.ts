@@ -41,6 +41,7 @@ export async function extractFuelEvidence(
     void registrarUsoIA(registro.client, {
       companyId: registro.companyId,
       source: "extracao_imagem_combustivel",
+      canal: "whatsapp",
       provider: "anthropic",
       model: reply.model,
       inputTokens: reply.usage?.input_tokens ?? null,

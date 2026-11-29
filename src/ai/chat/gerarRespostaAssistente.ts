@@ -17,7 +17,7 @@ import {
 } from "@/lib/anthropic/tools";
 import { construirSystemPrompt } from "@/lib/anthropic/systemPrompt";
 import { saveToolExecution, type CustomerContext, type VehicleContext } from "@/ai/context/customerContext";
-import { registrarUsoIA } from "@/services/supabase/aiUsageService";
+import { registrarUsoIA, type AiUsageChannel } from "@/services/supabase/aiUsageService";
 import { appendMessage, listMessages } from "@/services/supabase/conversationService";
 import { startAnalysisRun, completeAnalysisRun, failAnalysisRun } from "@/services/supabase/analysisHistoryService";
 import { FERRAMENTAS_FROTA_IA } from "@/ai/tools";
@@ -101,6 +101,15 @@ export interface GerarRespostaAssistenteParams {
   operationalAccessAllowed?: boolean;
   /** Experiência de conversa aplicada apenas ao canal WhatsApp, sem mudar o painel. */
   experienciaWhatsappV1?: boolean;
+  /**
+   * Só usado pro log de uso de IA (ai_usage_log), pra distinguir "app" de
+   * "painel" quando `experienciaWhatsappV1` é falso — nunca afeta
+   * comportamento de produto. true = chamada veio com o COMPANY_HEADER
+   * (widget do Painel de Gestão, Essencial/Pro — ver route.ts:71); ausente
+   * ou false num request sem experienciaWhatsappV1 = chat do app do
+   * adicional (Individual).
+   */
+  origemPainelDeGestao?: boolean;
 }
 
 export interface RespostaAssistente {
@@ -112,6 +121,7 @@ export interface RespostaAssistente {
 
 export async function gerarRespostaAssistente(params: GerarRespostaAssistenteParams): Promise<RespostaAssistente> {
   const { client, userId, companyId, conversation, customerContext, vehicleContext, mensagemUsuario } = params;
+  const canalUsoIA: AiUsageChannel = params.experienciaWhatsappV1 ? "whatsapp" : params.origemPainelDeGestao ? "painel" : "app";
 
   if (!conversation.title) {
     await client.from("conversations").update({ title: truncate(mensagemUsuario, 48) }).eq("id", conversation.id);
@@ -190,6 +200,7 @@ export async function gerarRespostaAssistente(params: GerarRespostaAssistentePar
       companyId,
       source: "chat_assistente",
       provider: "anthropic",
+      canal: canalUsoIA,
       model: resposta.model,
       inputTokens: resposta.usage?.input_tokens ?? null,
       outputTokens: resposta.usage?.output_tokens ?? null,

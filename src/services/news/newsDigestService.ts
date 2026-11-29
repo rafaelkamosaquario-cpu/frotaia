@@ -53,6 +53,7 @@ export async function gerarResumoNoticias(client?: SupabaseDbClient): Promise<st
       void registrarUsoIA(client, {
         companyId: null,
         source: "resumo_noticias",
+        canal: "cron",
         provider: "anthropic",
         model: resposta.model,
         inputTokens: resposta.usage?.input_tokens ?? null,

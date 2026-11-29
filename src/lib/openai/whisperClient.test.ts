@@ -27,6 +27,7 @@ describe("transcreverAudio — captura de uso (gpt-4o-mini-transcribe é faturad
       companyId: "empresa-1",
       source: "transcricao_audio",
       provider: "openai",
+      canal: "whatsapp",
       model: "gpt-4o-mini-transcribe",
       inputTokens: 50,
       outputTokens: 12,

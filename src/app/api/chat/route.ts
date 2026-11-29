@@ -111,6 +111,9 @@ export async function POST(request: Request) {
       operationalAccessAllowed: true,
       ferramentasPermitidas,
       conteudoMultimodal: conteudoMultimodal.length > 0 ? conteudoMultimodal : undefined,
+      // Só pro log de uso de IA (ai_usage_log) — mesmo sinal já usado acima
+      // (linha ~71) pra decidir isAccessAllowed vs. isFleetPanelAccessAllowed.
+      origemPainelDeGestao: request.headers.has(COMPANY_HEADER),
     });
 
     return NextResponse.json(resposta);
