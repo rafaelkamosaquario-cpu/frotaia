@@ -566,6 +566,23 @@ describe("Inversão do funil (09/2026) — demo pré-cadastro antes das 11 pergu
       USER_ID,
       expect.objectContaining({ collectedData: expect.objectContaining({ companyId: EMPRESA, ofertaPretendida: "INDIVIDUAL_MENSAL" }) })
     );
+    // Regressão: sem o novo CTA de Pix avulso, metodoPretendido nunca é gravado.
+    const chamada = updateOnboardingSession.mock.calls.find(c => c[2]?.collectedData?.companyId === EMPRESA);
+    expect(chamada?.[2].collectedData).not.toHaveProperty("metodoPretendido");
+  });
+
+  it("cliente novo vindo do novo CTA 'Pagar um mês no Pix' (landing): guarda ofertaPretendida=INDIVIDUAL_MENSAL + metodoPretendido=pix", async () => {
+    resolveOrCreateUserByPhone.mockResolvedValue({ userId: USER_ID, channelId: "canal-1", isNew: true });
+
+    await chamarWebhook(mensagemTexto("Quero pagar um mês do Frota IA Individual por Pix (R$89,90)."))();
+
+    expect(updateOnboardingSession).toHaveBeenCalledWith(
+      expect.anything(),
+      USER_ID,
+      expect.objectContaining({
+        collectedData: expect.objectContaining({ companyId: EMPRESA, ofertaPretendida: "INDIVIDUAL_MENSAL", metodoPretendido: "pix" }),
+      })
+    );
   });
 
   it("lead 'Empresas': mantém o fluxo de sempre — sem demo, sem empresa mínima, direto pras 11 perguntas", async () => {
@@ -712,6 +729,21 @@ describe("Inversão do funil (09/2026) — demo pré-cadastro antes das 11 pergu
     expect(sendWhatsappText).toHaveBeenCalledWith(expect.any(String), expect.stringContaining(/individual/i.test(texto) ? "/assinar?token=" : "https://wa.me/5541997295836"));
     expect(getSubscription).not.toHaveBeenCalled();
     expect(appendMessage).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ direction: "outbound" }));
+  });
+
+  it("novo CTA 'Pagar um mês no Pix' (mid-demo): gera link de /assinar com Pix pré-selecionado", async () => {
+    resolveOrCreateUserByPhone.mockResolvedValue({ userId: USER_ID, channelId: "canal-1", isNew: false });
+    getOnboardingSession.mockResolvedValue({ state: "awaiting_demo_input", collected_data: { companyId: EMPRESA, demoTrack: "frete", awaitingPlanChoice: true } });
+
+    await chamarWebhook(mensagemTexto("Quero pagar um mês do Frota IA Individual por Pix (R$89,90)."))();
+
+    const chamada = sendWhatsappText.mock.calls.find(c => typeof c[1] === "string" && c[1].includes("/assinar?token="));
+    expect(chamada).toBeDefined();
+    const token = new URL(chamada![1].match(/https:\/\/\S+/)![0]).searchParams.get("token")!;
+    const { verifyCheckoutLinkToken } = await import("@/services/whatsapp/checkoutLinkToken");
+    const payload = verifyCheckoutLinkToken(token);
+    expect(payload.planoPreSelecionado).toBe("INDIVIDUAL_MENSAL");
+    expect(payload.metodoPreSelecionado).toBe("pix");
   });
 
   it("aceita callback buttonReply da Z-API para plano", async () => {

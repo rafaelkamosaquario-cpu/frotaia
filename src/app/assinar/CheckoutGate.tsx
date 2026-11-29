@@ -58,14 +58,26 @@ interface CheckoutGateProps {
   checkoutToken: string;
   companyName: string;
   planoPreSelecionado: OfertaPlano;
+  /**
+   * Só pré-marca o método de pagamento inicial na UI (ex.: cliente pediu
+   * "Pix" explicitamente na landing) — nunca pula a escolha nem a
+   * validação. O cliente ainda vê e pode trocar a forma de pagamento antes
+   * de confirmar, e `criarCheckoutAction` (actions.ts) sempre revalida
+   * `metodo` contra o catálogo do zero, independente deste valor inicial.
+   * Só tem efeito quando a frequência inicial é Mensal — frequência Anual
+   * já deriva o método de pagamento do sufixo da própria chave do plano
+   * (`_PIX`/`_PARCELADO`), ver `derivarEstadoInicial`.
+   */
+  metodoPreSelecionado?: MetodoCheckout;
 }
 
-export function CheckoutGate({ checkoutToken, companyName, planoPreSelecionado }: CheckoutGateProps) {
+export function CheckoutGate({ checkoutToken, companyName, planoPreSelecionado, metodoPreSelecionado }: CheckoutGateProps) {
   const inicial = derivarEstadoInicial(planoPreSelecionado);
   const [tier, setTier] = useState<Tier>(inicial.tier);
   const [frequencia, setFrequencia] = useState<Frequencia>(inicial.frequencia);
   const [metodoAnual, setMetodoAnual] = useState<MetodoAnual>(inicial.metodoAnual);
-  const [metodo, setMetodo] = useState<MetodoCheckout>(inicial.frequencia === "MENSAL" ? "recorrente" : inicial.metodoAnual === "PIX" ? "pix" : "credito");
+  const metodoInicialMensal = inicial.frequencia === "MENSAL" && metodoPreSelecionado ? metodoPreSelecionado : "recorrente";
+  const [metodo, setMetodo] = useState<MetodoCheckout>(inicial.frequencia === "MENSAL" ? metodoInicialMensal : inicial.metodoAnual === "PIX" ? "pix" : "credito");
   const [mostrarEmail, setMostrarEmail] = useState(false);
   const [email, setEmail] = useState("");
   const [enviando, setEnviando] = useState(false);

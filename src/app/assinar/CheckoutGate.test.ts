@@ -23,3 +23,36 @@ describe("contratação: meios visíveis em todas as ofertas", () => {
     else expect(html).not.toContain("Crédito com renovação automática");
   });
 });
+
+/** Extrai o <label> inteiro de uma opção de método pelo value do radio, pra conferir se está marcada (checked). */
+function extrairOpcao(html: string, value: string): string {
+  const inicio = html.indexOf(`value="${value}"`);
+  if (inicio === -1) throw new Error(`opção ${value} não encontrada`);
+  const fimLabelAnterior = html.lastIndexOf("<label", inicio);
+  const fimLabel = html.indexOf("</label>", inicio);
+  return html.slice(fimLabelAnterior, fimLabel);
+}
+
+describe("metodoPreSelecionado (novo, Pix mensal avulso) — só pré-seleciona, nunca pula a escolha", () => {
+  it("sem metodoPreSelecionado, Individual mensal continua pré-marcando 'Crédito com renovação automática' — regressão", () => {
+    const html = renderToStaticMarkup(React.createElement(CheckoutGate, { checkoutToken: "t", companyName: "Empresa", planoPreSelecionado: "INDIVIDUAL_MENSAL" }));
+    expect(extrairOpcao(html, "recorrente")).toContain("checked");
+    expect(extrairOpcao(html, "pix")).not.toContain("checked");
+  });
+
+  it("com metodoPreSelecionado='pix' e plano mensal, Pix vem pré-marcado em vez de 'recorrente'", () => {
+    const html = renderToStaticMarkup(React.createElement(CheckoutGate, { checkoutToken: "t", companyName: "Empresa", planoPreSelecionado: "INDIVIDUAL_MENSAL", metodoPreSelecionado: "pix" }));
+    expect(extrairOpcao(html, "pix")).toContain("checked");
+    expect(extrairOpcao(html, "recorrente")).not.toContain("checked");
+    // Continua mostrando TODAS as opções — nunca pula a escolha nem a validação.
+    expect(html).toContain("Cartão de crédito");
+    expect(html).toContain("Cartão de débito");
+    expect(html).toContain("Crédito com renovação automática");
+  });
+
+  it("metodoPreSelecionado é ignorado quando o plano inicial é anual (o método aí já vem do sufixo da própria chave do plano)", () => {
+    const html = renderToStaticMarkup(React.createElement(CheckoutGate, { checkoutToken: "t", companyName: "Empresa", planoPreSelecionado: "INDIVIDUAL_ANUAL_PARCELADO", metodoPreSelecionado: "pix" }));
+    expect(extrairOpcao(html, "credito")).toContain("checked");
+    expect(extrairOpcao(html, "pix")).not.toContain("checked");
+  });
+});
