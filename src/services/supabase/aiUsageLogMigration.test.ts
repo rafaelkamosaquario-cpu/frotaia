@@ -4,14 +4,20 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /**
- * Checagem estática (não é teste de RLS ao vivo — isso exige um banco real,
- * que esta tarefa está proibida de tocar; aplicar esta migration num branch
- * do Supabase e reconfirmar com uma sessão authenticated real continua
- * pendente, ver relatório). Objetivo aqui é só travar, em texto, que a
- * migration não regride pro padrão que causou o bug real de tool_executions
- * (INSERT liberado sem querer pra authenticated): a tabela nunca recebe
- * grant direto, e a única porta de entrada pra authenticated é a function
- * security definer.
+ * Checagem estática — a validação AO VIVO (RLS/EXECUTE com role e JWT reais)
+ * já foi feita numa branch de teste isolada do Supabase, com dados
+ * fictícios, em 29/11/2026 (ver relatório). Resultado real medido: a versão
+ * anterior desta migration liberava EXECUTE de log_ai_usage pra
+ * `authenticated` + checava is_company_member — e uma sessão comum de
+ * membro conseguia gravar contador pra sua própria empresa, o que foi
+ * considerado uma falha (requisito é nenhum usuário comum gravar, ponto
+ * final). Corrigido revogando EXECUTE de authenticated por completo, e
+ * reconfirmado na mesma branch que o acesso passou a ser negado
+ * (42501/permission denied), sem regredir o caminho do service_role.
+ *
+ * Este arquivo trava, em texto, que a migration não volta pro estado
+ * errado: a tabela nunca recebe grant direto, e a única porta de entrada
+ * pra gravar é a function security definer, liberada só pro service_role.
  */
 const migrationPath = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "supabase", "migrations", "20261129120000_create_ai_usage_log.sql");
 const sql = readFileSync(migrationPath, "utf-8");
@@ -26,10 +32,11 @@ describe("migration ai_usage_log — formato de segurança (checagem estática)"
     expect(sql).not.toMatch(/create policy[^;]*on public\.ai_usage_log/i);
   });
 
-  it("log_ai_usage é security definer e só é liberada (execute) pra authenticated/service_role, nunca anon/public direto", () => {
+  it("log_ai_usage é security definer e EXECUTE é liberado só pro service_role — nunca authenticated/anon/public (validado ao vivo: liberar pra authenticated permitia usuário comum gravar)", () => {
     expect(sql).toMatch(/create function public\.log_ai_usage[\s\S]*?security definer/i);
-    expect(sql).toMatch(/grant execute on function public\.log_ai_usage[^;]*to authenticated,\s*service_role/i);
-    expect(sql).toMatch(/revoke all on function public\.log_ai_usage[^;]*from public,\s*anon/i);
+    expect(sql).toMatch(/grant execute on function public\.log_ai_usage[^;]*to service_role/i);
+    expect(sql).not.toMatch(/grant execute on function public\.log_ai_usage[^;]*to[^;]*authenticated/i);
+    expect(sql).toMatch(/revoke all on function public\.log_ai_usage[^;]*from public,\s*anon,\s*authenticated/i);
   });
 
   it("log_ai_usage valida is_company_member quando há sessão de usuário (auth.uid() presente) — nunca aceita gravar em empresa alheia", () => {

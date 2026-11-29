@@ -13,6 +13,7 @@ import { readCompanyModules } from "@/services/supabase/companyModulesService";
 import { moduleToolAllowed } from "@/lib/frota/companyModules";
 import { FERRAMENTAS_FROTA_IA } from "@/ai/tools";
 import { COMPANY_HEADER } from "@/lib/frota/companyScope";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 const ROTA = "/api/chat";
 
@@ -114,6 +115,12 @@ export async function POST(request: Request) {
       // Só pro log de uso de IA (ai_usage_log) — mesmo sinal já usado acima
       // (linha ~71) pra decidir isAccessAllowed vs. isFleetPanelAccessAllowed.
       origemPainelDeGestao: request.headers.has(COMPANY_HEADER),
+      // log_ai_usage revogou EXECUTE de authenticated — gravação de uso de IA
+      // sempre pelo client admin, mesmo nesta rota que usa a sessão do
+      // usuário pra tudo mais (validado em branch de teste do Supabase,
+      // 29/11/2026: uma sessão comum conseguia gravar; correção explícita
+      // do Rafael). Não muda nenhum outro comportamento desta rota.
+      clientAdminUsoIA: createAdminClient(),
     });
 
     return NextResponse.json(resposta);

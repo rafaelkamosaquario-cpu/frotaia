@@ -110,6 +110,16 @@ export interface GerarRespostaAssistenteParams {
    * adicional (Individual).
    */
   origemPainelDeGestao?: boolean;
+  /**
+   * Client ADMIN (service_role) dedicado só pro registro de uso de IA —
+   * obrigatório pra quem chama com um `client` de sessão (ex. /api/chat,
+   * painel/app), porque `log_ai_usage` revogou EXECUTE de `authenticated`
+   * (validado em branch de teste do Supabase, 29/11/2026: uma sessão
+   * comum conseguia gravar contador — correção explícita do Rafael, nunca
+   * mais permitir isso, mesmo pra empresa própria). Ausente = usa
+   * `client` (caso do webhook do WhatsApp, que já É o client admin).
+   */
+  clientAdminUsoIA?: SupabaseDbClient;
 }
 
 export interface RespostaAssistente {
@@ -122,6 +132,9 @@ export interface RespostaAssistente {
 export async function gerarRespostaAssistente(params: GerarRespostaAssistenteParams): Promise<RespostaAssistente> {
   const { client, userId, companyId, conversation, customerContext, vehicleContext, mensagemUsuario } = params;
   const canalUsoIA: AiUsageChannel = params.experienciaWhatsappV1 ? "whatsapp" : params.origemPainelDeGestao ? "painel" : "app";
+  // log_ai_usage revogou EXECUTE de authenticated (validado em branch de teste,
+  // 29/11/2026) — gravação sempre pelo client admin, nunca pelo client de sessão.
+  const clientUsoIA = params.clientAdminUsoIA ?? client;
 
   if (!conversation.title) {
     await client.from("conversations").update({ title: truncate(mensagemUsuario, 48) }).eq("id", conversation.id);
@@ -196,7 +209,7 @@ export async function gerarRespostaAssistente(params: GerarRespostaAssistentePar
     });
 
     // Fire-and-forget: nunca aguardar nem deixar falha de log derrubar a resposta ao cliente.
-    void registrarUsoIA(client, {
+    void registrarUsoIA(clientUsoIA, {
       companyId,
       source: "chat_assistente",
       provider: "anthropic",

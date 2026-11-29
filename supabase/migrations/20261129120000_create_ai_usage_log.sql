@@ -9,16 +9,25 @@
 -- seu próprio uso de IA por enquanto. Mesmo padrão de payment_events/
 -- trial_usage (20260806140000_create_subscriptions.sql) — RLS habilitado,
 -- ZERO políticas de select/insert diretas pra anon/authenticated: a leitura
--- continua só pelo client admin (service_role, que sempre bypassa RLS). A
--- GRAVAÇÃO, porém, também precisa funcionar a partir de uma sessão de
--- usuário (painel web e o chat do app do adicional, via /api/chat —
--- achado da revisão do PR: esse caminho usa createClient() de sessão, que
--- nunca teria INSERT liberado por policy de tabela) — por isso existe a
--- function log_ai_usage() abaixo: security definer, aceita só os campos de
--- uso (nunca texto/telefone/áudio), e é a ÚNICA porta de entrada pra
--- authenticated — a tabela em si continua sem nenhum grant direto pra esse
--- role. Mesmo princípio de confirm_direct_pix (20261012120000), que também
--- é uma function estreita por cima de uma tabela sem acesso direto.
+-- continua só pelo client admin (service_role, que sempre bypassa RLS).
+--
+-- A GRAVAÇÃO só acontece pela function log_ai_usage() abaixo (security
+-- definer), nunca por INSERT direto — mesmo princípio de confirm_direct_pix
+-- (20261012120000). Mas log_ai_usage() é **só pro client admin
+-- (service_role)** — EXECUTE nunca foi concedido a `authenticated`.
+--
+-- Isso já foi tentado diferente numa rodada anterior desta mesma migration
+-- (liberar EXECUTE pra authenticated, com a function validando
+-- is_company_member) e foi VALIDADO COMO ERRADO numa branch de teste do
+-- Supabase (29/11/2026, dados fictícios): uma sessão comum de usuário
+-- conseguia gravar contador de uso através da RPC, mesmo só pra própria
+-- empresa — exigência explícita do Rafael é que usuário comum NUNCA grave
+-- isso, ponto final. Por isso quem precisa gravar a partir de uma rota com
+-- client de sessão (ex. /api/chat, painel web e chat do app do adicional)
+-- usa um client admin dedicado só pra esta chamada específica (ver
+-- `clientAdminUsoIA` em gerarRespostaAssistente.ts e
+-- src/app/api/chat/route.ts) — nunca a RPC diretamente com a sessão do
+-- usuário.
 begin;
 
 create type public.ai_usage_source as enum (
@@ -97,22 +106,26 @@ create index ai_usage_log_company_occurred_idx on public.ai_usage_log (company_i
 create index ai_usage_log_occurred_source_idx on public.ai_usage_log (occurred_at, source, provider);
 create index ai_usage_log_canal_idx on public.ai_usage_log (canal, occurred_at);
 
--- Porta de entrada estreita pra gravar uso de IA a partir de uma sessão
--- autenticada (painel web, chat do app do adicional) sem dar a essa sessão
--- nenhum acesso de leitura/escrita direto e geral à tabela. Aceita só os
--- campos de uso — nunca texto, telefone, foto ou áudio (não há nem
--- parâmetro pra isso). Também é o caminho usado pelo client admin
--- (service_role) — um único código de gravação pros dois casos, não dois
--- caminhos divergentes (ver aiUsageService.ts).
+-- Porta de entrada ESTREITA pra gravar uso de IA — SÓ pelo client admin
+-- (service_role). Aceita só os campos de uso — nunca texto, telefone, foto
+-- ou áudio (não há nem parâmetro pra isso). Mesma function/código de
+-- gravação pros 7 pontos instrumentados (ver aiUsageService.ts),
+-- independente do canal (webhook do WhatsApp já usa client admin
+-- diretamente; /api/chat usa um client admin dedicado só pra esta chamada
+-- — ver `clientAdminUsoIA` em gerarRespostaAssistente.ts/route.ts — nunca
+-- a sessão do usuário comum).
 --
--- Autorização: quando a chamada vem de uma sessão de usuário real
--- (auth.uid() presente, ex. /api/chat), p_company_id é obrigatório e tem
--- que ser uma empresa da qual esse usuário é membro (is_company_member) —
--- nunca aceita gravar em nome de outra empresa. Quando vem do client admin
--- (service_role, sem JWT de usuário — webhook do WhatsApp, crons), não há
--- auth.uid() nenhum pra checar — confia no caller, mesmo princípio de
--- is_company_member() em si (que já teria auth.uid() nulo nesse caso e
--- falharia a checagem incorretamente se fosse aplicada sem essa distinção).
+-- EXECUTE NUNCA é concedido a `authenticated` (ver grant abaixo) — exigência
+-- explícita do Rafael, reconfirmada depois de uma tentativa anterior
+-- (liberar EXECUTE pra authenticated + checar is_company_member aqui dentro)
+-- ter sido testada numa branch do Supabase com dados fictícios e comprovada
+-- como falha real: uma sessão comum de membro conseguia gravar contador
+-- pra sua própria empresa, o que não é aceitável pro requisito atual.
+--
+-- A checagem de auth.uid()/is_company_member abaixo foi MANTIDA mesmo após
+-- revogar o EXECUTE — é defesa em profundidade (se o grant for reconcedido
+-- por engano no futuro, ainda barra gravar em nome de outra empresa),
+-- nunca o único controle de acesso real.
 create function public.log_ai_usage(
   p_company_id uuid,
   p_source public.ai_usage_source,
@@ -143,7 +156,7 @@ begin
 end;
 $$;
 
-revoke all on function public.log_ai_usage(uuid, public.ai_usage_source, public.ai_usage_provider, public.ai_usage_channel, text, integer, integer, integer, integer, integer, integer) from public, anon;
-grant execute on function public.log_ai_usage(uuid, public.ai_usage_source, public.ai_usage_provider, public.ai_usage_channel, text, integer, integer, integer, integer, integer, integer) to authenticated, service_role;
+revoke all on function public.log_ai_usage(uuid, public.ai_usage_source, public.ai_usage_provider, public.ai_usage_channel, text, integer, integer, integer, integer, integer, integer) from public, anon, authenticated;
+grant execute on function public.log_ai_usage(uuid, public.ai_usage_source, public.ai_usage_provider, public.ai_usage_channel, text, integer, integer, integer, integer, integer, integer) to service_role;
 
 commit;
