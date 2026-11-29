@@ -218,3 +218,85 @@ describe("gerarRespostaAssistente — ferramentasExecutadas no retorno", () => {
   });
 });
 vi.mock("@/services/supabase/appAddonService",()=>({getAppAddonState:async()=>({allowed:true,baseActive:true,preserved:true,until:null})}));
+
+describe("gerarRespostaAssistente — log interno de uso de IA (ai_usage_log)", () => {
+  it("grava 1 linha por rodada via RPC log_ai_usage, com canal derivado (sem experienciaWhatsappV1/origemPainelDeGestao = app) e nunca texto da conversa", async () => {
+    const rpc = vi.fn().mockResolvedValue({ error: null });
+    const from = vi.fn(() => ({ update: vi.fn().mockReturnValue({ eq: vi.fn() }) }));
+    messagesCreate.mockResolvedValueOnce({
+      model: "claude-sonnet-5-mock",
+      usage: { input_tokens: 200, output_tokens: 55, cache_creation_input_tokens: null, cache_read_input_tokens: 10 },
+      ...respostaTextoFinal("resposta qualquer"),
+    });
+    const { gerarRespostaAssistente } = await import("./gerarRespostaAssistente");
+    await gerarRespostaAssistente({
+      client: { from, rpc } as never, userId: "user-1", companyId: "empresa-1",
+      conversation: CONVERSATION, customerContext: CUSTOMER_CONTEXT, vehicleContext: VEHICLE_CONTEXT,
+      mensagemUsuario: "qualquer coisa",
+    });
+    expect(rpc).toHaveBeenCalledWith("log_ai_usage", expect.objectContaining({
+      p_company_id: "empresa-1", p_source: "chat_assistente", p_provider: "anthropic", p_canal: "app", p_model: "claude-sonnet-5-mock",
+      p_input_tokens: 200, p_output_tokens: 55, p_cache_creation_input_tokens: null, p_cache_read_input_tokens: 10,
+    }));
+    expect(JSON.stringify(rpc.mock.calls[0])).not.toContain("qualquer coisa");
+  });
+
+  it("canal whatsapp quando experienciaWhatsappV1=true; canal painel quando origemPainelDeGestao=true", async () => {
+    const rpc = vi.fn().mockResolvedValue({ error: null });
+    const from = vi.fn(() => ({ update: vi.fn().mockReturnValue({ eq: vi.fn() }) }));
+    messagesCreate.mockResolvedValue(respostaTextoFinal("ok"));
+    const { gerarRespostaAssistente } = await import("./gerarRespostaAssistente");
+    await gerarRespostaAssistente({
+      client: { from, rpc } as never, userId: "user-1", companyId: "empresa-1",
+      conversation: CONVERSATION, customerContext: CUSTOMER_CONTEXT, vehicleContext: VEHICLE_CONTEXT,
+      mensagemUsuario: "oi", experienciaWhatsappV1: true,
+    });
+    await gerarRespostaAssistente({
+      client: { from, rpc } as never, userId: "user-1", companyId: "empresa-1",
+      conversation: CONVERSATION, customerContext: CUSTOMER_CONTEXT, vehicleContext: VEHICLE_CONTEXT,
+      mensagemUsuario: "oi", origemPainelDeGestao: true,
+    });
+    expect(rpc).toHaveBeenNthCalledWith(1, "log_ai_usage", expect.objectContaining({ p_canal: "whatsapp" }));
+    expect(rpc).toHaveBeenNthCalledWith(2, "log_ai_usage", expect.objectContaining({ p_canal: "painel" }));
+  });
+
+  it("resposta sem usage (mock antigo) não derruba a conversa — defensivo", async () => {
+    const rpc = vi.fn().mockResolvedValue({ error: null });
+    const from = vi.fn(() => ({ update: vi.fn().mockReturnValue({ eq: vi.fn() }) }));
+    messagesCreate.mockResolvedValueOnce(respostaTextoFinal("sem usage no mock"));
+    const { gerarRespostaAssistente } = await import("./gerarRespostaAssistente");
+    const resposta = await gerarRespostaAssistente({
+      client: { from, rpc } as never, userId: "user-1", companyId: "empresa-1",
+      conversation: CONVERSATION, customerContext: CUSTOMER_CONTEXT, vehicleContext: VEHICLE_CONTEXT,
+      mensagemUsuario: "oi",
+    });
+    expect(resposta.message.content).toBe("sem usage no mock");
+    expect(rpc).toHaveBeenCalledWith("log_ai_usage", expect.objectContaining({ p_input_tokens: null, p_output_tokens: null }));
+  });
+
+  it("sem dupla contagem: 1 chamada real à Anthropic = 1 registro, mesmo com 2 rodadas (tool_use + resposta final)", async () => {
+    const rpc = vi.fn().mockResolvedValue({ error: null });
+    const from = vi.fn(() => ({ update: vi.fn().mockReturnValue({ eq: vi.fn() }) }));
+    messagesCreate.mockResolvedValueOnce({ model: "m", usage: { input_tokens: 10, output_tokens: 1 }, ...respostaToolUse("analisar_frete") });
+    messagesCreate.mockResolvedValueOnce({ model: "m", usage: { input_tokens: 20, output_tokens: 2 }, ...respostaTextoFinal("concluído") });
+    const { gerarRespostaAssistente } = await import("./gerarRespostaAssistente");
+    await gerarRespostaAssistente({
+      client: { from, rpc } as never, userId: "user-1", companyId: "empresa-1",
+      conversation: CONVERSATION, customerContext: CUSTOMER_CONTEXT, vehicleContext: VEHICLE_CONTEXT,
+      mensagemUsuario: "analise esse frete",
+    });
+    // 2 rodadas reais de API = exatamente 2 registros (1 por rodada), nunca mais (nenhum caller externo duplica a gravação).
+    expect(rpc).toHaveBeenCalledTimes(2);
+    expect(messagesCreate).toHaveBeenCalledTimes(2);
+  });
+
+  it("confirma que nenhum caller (webhook do WhatsApp, /api/chat) grava ai_usage_log por conta própria — só a função compartilhada", async () => {
+    const fs = await import("node:fs");
+    const webhook = fs.readFileSync(new URL("../../app/api/whatsapp/webhook/route.ts", import.meta.url), "utf-8");
+    const chatRoute = fs.readFileSync(new URL("../../app/api/chat/route.ts", import.meta.url), "utf-8");
+    expect(webhook).not.toContain("registrarUsoIA");
+    expect(webhook).not.toContain("aiUsageService");
+    expect(chatRoute).not.toContain("registrarUsoIA");
+    expect(chatRoute).not.toContain("aiUsageService");
+  });
+});

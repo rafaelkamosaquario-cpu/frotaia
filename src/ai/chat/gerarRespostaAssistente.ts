@@ -17,6 +17,7 @@ import {
 } from "@/lib/anthropic/tools";
 import { construirSystemPrompt } from "@/lib/anthropic/systemPrompt";
 import { saveToolExecution, type CustomerContext, type VehicleContext } from "@/ai/context/customerContext";
+import { registrarUsoIA, type AiUsageChannel } from "@/services/supabase/aiUsageService";
 import { appendMessage, listMessages } from "@/services/supabase/conversationService";
 import { startAnalysisRun, completeAnalysisRun, failAnalysisRun } from "@/services/supabase/analysisHistoryService";
 import { FERRAMENTAS_FROTA_IA } from "@/ai/tools";
@@ -100,6 +101,25 @@ export interface GerarRespostaAssistenteParams {
   operationalAccessAllowed?: boolean;
   /** Experiência de conversa aplicada apenas ao canal WhatsApp, sem mudar o painel. */
   experienciaWhatsappV1?: boolean;
+  /**
+   * Só usado pro log de uso de IA (ai_usage_log), pra distinguir "app" de
+   * "painel" quando `experienciaWhatsappV1` é falso — nunca afeta
+   * comportamento de produto. true = chamada veio com o COMPANY_HEADER
+   * (widget do Painel de Gestão, Essencial/Pro — ver route.ts:71); ausente
+   * ou false num request sem experienciaWhatsappV1 = chat do app do
+   * adicional (Individual).
+   */
+  origemPainelDeGestao?: boolean;
+  /**
+   * Client ADMIN (service_role) dedicado só pro registro de uso de IA —
+   * obrigatório pra quem chama com um `client` de sessão (ex. /api/chat,
+   * painel/app), porque `log_ai_usage` revogou EXECUTE de `authenticated`
+   * (validado em branch de teste do Supabase, 29/11/2026: uma sessão
+   * comum conseguia gravar contador — correção explícita do Rafael, nunca
+   * mais permitir isso, mesmo pra empresa própria). Ausente = usa
+   * `client` (caso do webhook do WhatsApp, que já É o client admin).
+   */
+  clientAdminUsoIA?: SupabaseDbClient;
 }
 
 export interface RespostaAssistente {
@@ -111,6 +131,10 @@ export interface RespostaAssistente {
 
 export async function gerarRespostaAssistente(params: GerarRespostaAssistenteParams): Promise<RespostaAssistente> {
   const { client, userId, companyId, conversation, customerContext, vehicleContext, mensagemUsuario } = params;
+  const canalUsoIA: AiUsageChannel = params.experienciaWhatsappV1 ? "whatsapp" : params.origemPainelDeGestao ? "painel" : "app";
+  // log_ai_usage revogou EXECUTE de authenticated (validado em branch de teste,
+  // 29/11/2026) — gravação sempre pelo client admin, nunca pelo client de sessão.
+  const clientUsoIA = params.clientAdminUsoIA ?? client;
 
   if (!conversation.title) {
     await client.from("conversations").update({ title: truncate(mensagemUsuario, 48) }).eq("id", conversation.id);
@@ -182,6 +206,19 @@ export async function gerarRespostaAssistente(params: GerarRespostaAssistentePar
       system,
       tools,
       messages: mensagensAnthropic,
+    });
+
+    // Fire-and-forget: nunca aguardar nem deixar falha de log derrubar a resposta ao cliente.
+    void registrarUsoIA(clientUsoIA, {
+      companyId,
+      source: "chat_assistente",
+      provider: "anthropic",
+      canal: canalUsoIA,
+      model: resposta.model,
+      inputTokens: resposta.usage?.input_tokens ?? null,
+      outputTokens: resposta.usage?.output_tokens ?? null,
+      cacheCreationInputTokens: resposta.usage?.cache_creation_input_tokens ?? null,
+      cacheReadInputTokens: resposta.usage?.cache_read_input_tokens ?? null,
     });
 
     const blocosTexto = resposta.content.filter((b): b is Anthropic.TextBlock => b.type === "text");

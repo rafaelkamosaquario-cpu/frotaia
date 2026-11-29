@@ -3,6 +3,8 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { createAnthropicClient, CLAUDE_MODEL } from "@/lib/anthropic/client";
 import { freightOpportunityExtractionSchema } from "@/lib/validation/schemas";
 import type { z } from "zod";
+import { registrarUsoIA } from "@/services/supabase/aiUsageService";
+import type { SupabaseDbClient } from "@/services/supabase/types";
 
 /**
  * Radar de Fretes (MVP) — extração estruturada de uma mensagem de grupo que
@@ -43,7 +45,14 @@ Regras:
 - Data: só preencha se houver data relativa clara ("amanhã", "segunda") ou absoluta — resolva pra uma data real usando a data de hoje informada abaixo. Sem indicação de data, deixe null.
 - Valor: só preencha se houver número claramente associado a preço/frete (R$, "reais") — nunca confunda com peso ou distância.`;
 
-export async function extrairOportunidadeDeTexto(texto: string, dataDeHoje: string): Promise<ExtracaoOportunidade | null> {
+/**
+ * `client` é usado só pro log de uso de IA — `company_id` sempre null
+ * aqui: a extração roda sobre mensagem de GRUPO, antes de qualquer
+ * casamento com radar de uma empresa específica (`freight_opportunities`
+ * nunca é vinculada a company_id, ver comentário da tabela — o isolamento
+ * por empresa só acontece depois, em freight_opportunity_matches).
+ */
+export async function extrairOportunidadeDeTexto(texto: string, dataDeHoje: string, client?: SupabaseDbClient): Promise<ExtracaoOportunidade | null> {
   const anthropic = createAnthropicClient();
 
   const resposta = await anthropic.messages.create({
@@ -52,6 +61,20 @@ export async function extrairOportunidadeDeTexto(texto: string, dataDeHoje: stri
     system: `${PROMPT_SISTEMA}\n\nData de hoje: ${dataDeHoje}.`,
     messages: [{ role: "user", content: texto }],
   });
+
+  if (client) {
+    void registrarUsoIA(client, {
+      companyId: null,
+      source: "extracao_oportunidade_frete",
+      canal: "whatsapp",
+      provider: "anthropic",
+      model: resposta.model,
+      inputTokens: resposta.usage?.input_tokens ?? null,
+      outputTokens: resposta.usage?.output_tokens ?? null,
+      cacheCreationInputTokens: resposta.usage?.cache_creation_input_tokens ?? null,
+      cacheReadInputTokens: resposta.usage?.cache_read_input_tokens ?? null,
+    });
+  }
 
   const textoResposta = resposta.content
     .filter((bloco): bloco is Anthropic.TextBlock => bloco.type === "text")

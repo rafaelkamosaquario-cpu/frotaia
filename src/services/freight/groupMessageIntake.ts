@@ -37,7 +37,7 @@ export async function processarMensagemDeGrupo(
   }
 
   const dataDeHoje = new Date().toISOString().slice(0, 10);
-  const extracao = await extrairOportunidadeDeTexto(texto, dataDeHoje);
+  const extracao = await extrairOportunidadeDeTexto(texto, dataDeHoje, admin);
   if (!extracao || !extracao.pareceOfertaDeFrete) {
     console.log("[freight-radar] estagio=descartado_extracao");
     return;

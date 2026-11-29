@@ -7,6 +7,8 @@ vi.mock("@/ai/context/customerContext", () => ({ loadCustomerContext: m.context,
 vi.mock("@/services/supabase/subscriptionService", async (original) => ({ ...await original<object>(), getSubscription: m.subscription }));
 vi.mock("@/services/supabase/conversationService", () => ({ getOrCreateOpenConversation: async () => ({ id: "c", user_id: "u", company_id: "company" }), getConversationById: vi.fn() }));
 vi.mock("@/ai/chat/gerarRespostaAssistente", () => ({ gerarRespostaAssistente: m.ai }));
+const adminClientFake = { from: vi.fn() };
+vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => adminClientFake }));
 import { POST } from "./route";
 const request = () => new Request("https://test.local/api/chat", { method: "POST", body: JSON.stringify({ message: "oi" }) });
 describe("web AI entitlement", () => {
@@ -53,6 +55,11 @@ describe("web AI entitlement", () => {
     expect((await POST(request())).status).toBe(403);
     expect(m.ai).not.toHaveBeenCalled();
   });
+  it("sempre passa um client admin dedicado pro log de uso de IA — nunca a sessão do usuário (log_ai_usage revogou EXECUTE de authenticated)", async () => {
+    expect((await POST(request())).status).toBe(200);
+    expect(m.ai.mock.calls[0][0].clientAdminUsoIA).toBe(adminClientFake);
+  });
+
   it("passes a restricted tool list to the web assistant", async () => {
     m.context.mockResolvedValue({ company: { id: "company", fleet_panel_enabled: true } });
     m.modules.mockResolvedValue({ enabled: ["frota", "assistente"] });
