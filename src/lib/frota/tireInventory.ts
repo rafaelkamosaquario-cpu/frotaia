@@ -1,4 +1,5 @@
 import {z} from "zod";
+import {monitoringSchema} from './tireMonitoring';
 import type {Configuration} from "./vehicleConfigurations";
 
 const text=z.string().trim().max(160);
@@ -6,7 +7,7 @@ const date=z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(v=>!Number.isNaN(Date.
 const uuid=z.string().uuid();
 export const customerSchema=z.object({name:text.min(2),document:text,address:z.string().trim().max(500),phone:text}).strict();
 export const configurationSchema=z.object({label:text.min(1),kind:z.enum(["cavalo","caminhao","semirreboque","julieta","dolly"]),body:z.enum(["chassi","bau","tanque","basculante","florestal","plataforma"]),axes:z.array(z.object({role:text.min(1),wheels:z.union([z.literal(2),z.literal(4)]),gap:z.number().int().min(1).max(4)}).strict()).min(1).max(10)}).strict();
-export const vehicleSchema=z.object({id:uuid,plate:text.min(7).max(12).transform(v=>v.toUpperCase().replace(/[^A-Z0-9]/g,"")),model:text.min(1),segment:text.optional(),layout:z.enum(["cavalo4x2","cavalo6x2","tanque4","personalizado"]),spares:z.number().int().min(0).max(6).nullable(),configuration:configurationSchema.optional(),mountingReference:z.object({date,km:z.number().finite().min(0).max(10000000)}).strict().optional()}).strict().refine(v=>v.layout!=="personalizado"||!!v.configuration,"Informe a configuração dos eixos");
+export const vehicleSchema=z.object({id:uuid,plate:text.min(7).max(12).transform(v=>v.toUpperCase().replace(/[^A-Z0-9]/g,"")),model:text.min(1),segment:text.optional(),layout:z.enum(["cavalo4x2","cavalo6x2","tanque4","personalizado"]),spares:z.number().int().min(0).max(6).nullable(),configuration:configurationSchema.optional(),monitoring:monitoringSchema.optional(),mountingReference:z.object({date,km:z.number().finite().min(0).max(10000000)}).strict().optional()}).strict().refine(v=>v.layout!=="personalizado"||!!v.configuration,"Informe a configuração dos eixos");
 const identity=z.object({fire:text.max(30),dot:text.max(30),serial:text.max(80),marked:z.boolean()}).strict();
 const product=z.object({brand:text.min(1),model:text.min(1),size:text.min(1),tread:text,life:z.enum(["Novo","1ª recapagem","2ª recapagem","Outra"])}).strict();
 export const commandSchema=z.discriminatedUnion("type",[

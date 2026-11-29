@@ -1,0 +1,3 @@
+import type {TireCaseRow} from './tireCases';
+// Read projection only: persisted historical events and IDs remain untouched.
+export function monitoredCase(row:TireCaseRow):TireCaseRow{const m=row.data.monitoring;if(!m)return row;return {...row,data:{...row.data,tires:row.data.tires.map(t=>m.installation?{...t,mountedAt:m.installation.date,mountedKm:m.installation.km}:t),events:[...row.data.events,...m.events.flatMap(e=>row.data.tires.map(t=>({id:e.id+'-'+t.id,tireId:t.id,date:e.date,km:e.km,type:e.kind,position:'',notes:e.notes,evidence:e.photos.filter(p=>!p.tireId||p.tireId===t.id).map(p=>p.id),depth:e.measurements.find(x=>x.tireId===t.id)?.depth??null,depthBasis:'individual' as const})))]}};}

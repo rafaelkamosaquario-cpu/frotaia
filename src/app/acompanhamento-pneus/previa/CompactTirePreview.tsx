@@ -1,4 +1,5 @@
 "use client";
+import {monitoredCase} from '@/lib/frota/tireMonitoringReport';
 import {FittedTireSheet} from "./FittedTireSheet";
 import {tireCustomerMessage} from "@/lib/frota/tireCustomerMessage";
 import {TirePdfActions} from "./TirePdfActions";
@@ -11,9 +12,9 @@ import {treadProjection,type TireCaseRow} from "@/lib/frota/tireCases";
 import styles from "./preview.module.css";
 const number=(v:number|null|undefined,d=0)=>v==null?"—":v.toLocaleString("pt-BR",{maximumFractionDigits:d});
 const date=(v:string|undefined)=>v?v.split("-").reverse().join("/"):"Sem leitura";
-export function CompactTirePreview(){
- const [rows,setRows]=useState<TireCaseRow[]>([]),[id,setId]=useState(""),[error,setError]=useState(""),[loaded,setLoaded]=useState(false),[page,setPage]=useState(0);
- useEffect(()=>{const controller=new AbortController();fetch("/api/frota/pneus/cases",{cache:"no-store",signal:controller.signal}).then(async r=>{const d=await r.json();if(!r.ok)throw Error(d.error);setRows(d.cases);setId((d.cases as TireCaseRow[]).find(r=>r.id===new URLSearchParams(window.location.search).get("cliente"))?.id??(d.cases as TireCaseRow[]).find(r=>r.data.client.name.toUpperCase().includes("HMYL"))?.id??d.cases[0]?.id??"");setLoaded(true);}).catch(e=>{if(!controller.signal.aborted)setError(e.message);});return()=>controller.abort();},[]);
+export function CompactTirePreview({initialRow,localOnly=false}:{initialRow?:TireCaseRow;localOnly?:boolean}={}){
+ const [rows,setRows]=useState<TireCaseRow[]>(initialRow?[initialRow]:[]),[id,setId]=useState(initialRow?.id??""),[error,setError]=useState(""),[loaded,setLoaded]=useState(!!initialRow),[page,setPage]=useState(0);
+ useEffect(()=>{if(initialRow)return;const controller=new AbortController();fetch("/api/frota/pneus/cases",{cache:"no-store",signal:controller.signal}).then(async r=>{const d=await r.json();if(!r.ok)throw Error(d.error);setRows(d.cases);setId((d.cases as TireCaseRow[]).find(r=>r.id===new URLSearchParams(window.location.search).get("cliente"))?.id??(d.cases as TireCaseRow[]).find(r=>r.data.client.name.toUpperCase().includes("HMYL"))?.id??d.cases[0]?.id??"");setLoaded(true);}).catch(e=>{if(!controller.signal.aborted)setError(e.message);});return()=>controller.abort();},[]);
  const mapRef=useRef<HTMLDivElement>(null);
  const [links,setLinks]=useState<{id:string;x1:number;y1:number;x2:number;y2:number}[]>([]);
  useEffect(()=>{
@@ -33,7 +34,7 @@ export function CompactTirePreview(){
   map.querySelectorAll("[data-tire-card],figure").forEach(el=>observer.observe(el));
   return()=>observer.disconnect();
  },[rows,id,page]);
- const row=rows.find(r=>r.id===id),c=row?.data;
+ const saved=rows.find(r=>r.id===id),row=saved?monitoredCase(saved):undefined,c=row?.data;
  const group=c?.tires.slice(page*4,page*4+4)??[];
  const vehicle=c?.vehicle.toLowerCase()??"";
  const truck=/6\s*[x×]\s*2/.test(vehicle)?"/images/tire-cases/truck.png":/4\s*[x×]\s*2/.test(vehicle)?"/images/tire-cases/truck-4x2.webp":null;
@@ -48,7 +49,7 @@ export function CompactTirePreview(){
  {error&&<p role="alert">{error}</p>}{!loaded&&!error&&<p>Carregando clientes…</p>}
  <div className={styles.actions}><label>Cliente <select value={id} onChange={e=>{setId(e.target.value);setPage(0);}}>{rows.map(r=><option key={r.id} value={r.id}>{r.data.client.name} · {r.data.plate}</option>)}</select></label><a href="/acompanhamento-pneus">Cadastro e edição</a><a href="/acompanhamento-pneus/mapeamento">Pré-cadastro e mapeamento</a><a href="/acompanhamento-pneus/previa/mapeamento">Fichas dos clientes de mapeamento</a></div>
  {loaded&&!c&&<p>Nenhum acompanhamento salvo.</p>}
- {c&&row&&<><TirePdfActions url={`/api/frota/pneus/cases/pdf?id=${row.id}`} plate={c.plate} message={tireCustomerMessage({name:c.client.name,plate:c.plate,vehicle:c.vehicle,stages:tireSheetTimeline(c.tires,c.events),traction:c.tires.length>0&&c.tires.every(t=>/tra[çc][aã]o/i.test(t.position))})}/><div className={styles.actions}>{pages>1&&<><button disabled={page===0} onClick={()=>setPage(p=>p-1)}>Anterior</button><span>Ficha {page+1} de {pages}</span><button disabled={page===pages-1} onClick={()=>setPage(p=>p+1)}>Próxima</button></>}</div>
+ {c&&row&&<>{!localOnly&&<TirePdfActions url={`/api/frota/pneus/cases/pdf?id=${row.id}`} plate={c.plate} message={tireCustomerMessage({name:c.client.name,plate:c.plate,vehicle:c.vehicle,stages:tireSheetTimeline(c.tires,c.events),traction:c.tires.length>0&&c.tires.every(t=>/tra[çc][aã]o/i.test(t.position))})}/>}<div className={styles.actions}>{pages>1&&<><button disabled={page===0} onClick={()=>setPage(p=>p-1)}>Anterior</button><span>Ficha {page+1} de {pages}</span><button disabled={page===pages-1} onClick={()=>setPage(p=>p+1)}>Próxima</button></>}</div>
  <FittedTireSheet>
  
  <article className={styles.sheet}>
@@ -57,7 +58,7 @@ export function CompactTirePreview(){
  <TireSheetIdentity name={c.client.name} plate={c.plate} vehicle={c.vehicle} segment={c.operation}/>
  <TireSheetTimeline stages={tireSheetTimeline(group,c.events)}/>
  <div ref={mapRef} className={styles.map}><svg className={styles.connectors} aria-hidden="true">{links.map(link=><g key={link.id}><path d={`M ${link.x1} ${link.y1} H ${link.x1+(link.x2-link.x1)*.35} L ${link.x2} ${link.y2}`}/></g>)}</svg><div>{group.filter(t=>/esquer/i.test(treadProjection(t,c.events).reading?.position||t.position)).map(tireCard)}</div><figure>{rigid8x2?<svg viewBox="0 0 1024 1536" role="img" aria-label="Chassi ilustrativo de caminhão rígido 8x2, primeiro eixo sob a cabine"><image href="/images/tire-cases/scania-p-chassi-8x2-v3.png" width="1024" height="1536"/>{group.map(t=>{const point=rigid8x2TirePoint(treadProjection(t,c.events).reading?.position||t.position);return point?<circle key={t.id} data-tire-point={t.id} cx={point.x} cy={point.y} r={4} fill="transparent"><title>{t.code} · {t.position}</title></circle>:null;})}</svg>:truck?<svg viewBox="0 0 220 330" role="img" aria-label={`Ilustração da configuração ${c.vehicle}`}><image href={truck} width="220" height="330"/>{/6\s*[x×]\s*2/.test(vehicle)&&group.map(t=>{const p=(treadProjection(t,c.events).reading?.position||t.position).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();const left=p.includes("esquer"),right=p.includes("direit"),inner=/intern|dentro/.test(p),outer=/extern|fora/.test(p);if(!p.includes("tracao")||(!left&&!right)||(!inner&&!outer))return null;return <ellipse data-tire-point={t.id} key={t.id} cx={220*(left?(inner ? .33 : .25):(inner ? .67 : .75))} cy={330*.72} rx="9" ry="17" fill="transparent" stroke="none"><title>{t.code} · {t.position}</title></ellipse>;})}</svg>:<div className={styles.pending}>Desenho da configuração a confirmar</div>}<figcaption>Frente ↑ · desenho ilustrativo</figcaption></figure><div>{group.filter(t=>!/esquer/i.test(treadProjection(t,c.events).reading?.position||t.position)).map(tireCard)}</div></div>
- {applicationOnly?<section className={styles.projection}><b>Aplicação registrada · aguardando primeira inspeção</b><span>{group.length} pneus cadastrados. O sulco inicial informado está registrado na aplicação acima.</span><span>Rodagem, rendimento por milímetro, média mensal e projeção serão calculados após uma inspeção com data, odômetro e sulco medido.</span></section>:<><h3>Resultado registrado · {tireSheetTimeline(group,c.events).filter(s=>s.label!=="Aplicação").at(-1)?.label||"Aguardando inspeção"}</h3>
+ {applicationOnly?<section className={styles.projection}><b>Aplicação registrada · aguardando primeira inspeção</b><span>{group.length} pneus cadastrados. O sulco inicial informado está registrado na aplicação acima.</span><span>Rodagem, rendimento por milímetro, média mensal e projeção serão calculados após uma inspeção com data, odômetro e sulco medido.</span></section>:<><h3>Resultado registrado · {tireSheetTimeline(group,c.events).filter(s=>s.label!=="Aplicação"&&s.label!=="Leitura").at(-1)?.label||"Aguardando inspeção"}</h3>
  <div className={`${styles.results} ${shared?styles.shared:""}`}>{(shared?group.slice(0,1):group).map(t=>{const r=treadProjection(t,c.events);return <section key={t.id}>
  <div className={styles.resultDate}>Data da inspeção: <b>{date(r.reading?.date)}</b>{!shared&&<> · Nº {t.code}</>}</div>
  <div className={styles.metrics}><span className={styles.distanceMetric}>Rodagem registrada<strong>{number(r.distance)} km</strong></span><span>Sulco inicial → atual<strong>{number(t.initialDepth,1)} → {number(r.reading?.depth,1)} mm</strong></span><span>Desgaste<strong>{number(r.wear,1)} mm</strong>Período acompanhado<strong>{number(r.days)} dias · ≈ {number(r.days==null?null:r.days/30,1)} meses</strong></span></div>

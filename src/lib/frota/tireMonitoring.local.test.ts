@@ -1,0 +1,22 @@
+import {it,expect} from 'vitest';
+import {PDFDocument} from 'pdf-lib';
+import {mkdir,writeFile,readFile} from 'node:fs/promises';
+import {tireMonitoringFixtures} from './tireMonitoringFixtures';
+import {caseMonitor,putMonitoring} from './tireMonitoringRecords';
+import {applyMonitorAction,monitorReadings} from './tireMonitoring';
+import {caseSheetData,tireSheetPdf} from './tireSheetPdf';
+import type {TireCaseRow} from './tireCases';
+it('reabre JSON fictício e gera PDF preservando a inspeção após leitura de km',async()=>{
+ const row=tireMonitoringFixtures().cases[0];
+ const monitoring=applyMonitorAction(caseMonitor(row),{type:'event',event:{id:crypto.randomUUID(),kind:'Leitura',date:'2026-11-28',km:166000,confirmed:true,notes:'Teste local',measurements:[],photos:[]}},'2026-11-28T12:00:00Z');
+ const saved=putMonitoring(row,undefined,monitoring);
+ await mkdir('tmp/monitor-validation',{recursive:true});
+ await writeFile('tmp/monitor-validation/ficticio.json',JSON.stringify(saved));
+ const reopened=JSON.parse(await readFile('tmp/monitor-validation/ficticio.json','utf8')) as TireCaseRow;
+ expect(reopened.data.tires).toEqual(row.data.tires);
+ expect(reopened.data.events).toEqual(row.data.events);
+ const readings=monitorReadings(caseMonitor(reopened));expect(readings.odometer?.km).toBe(166000);expect(readings.depths.every(d=>d.depth===15)).toBe(true);
+ const sheet=caseSheetData(reopened);expect(sheet.results[0].distance).toBe(30000);
+ const bytes=await tireSheetPdf(sheet);await writeFile('tmp/monitor-validation/ficha-ficticia.pdf',bytes);
+ expect((await PDFDocument.load(bytes)).getPageCount()).toBeGreaterThan(0);
+});

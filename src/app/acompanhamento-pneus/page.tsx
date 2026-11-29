@@ -1,2 +1,2 @@
-import {TireCasesClient} from "@/app/frota/pneus/acompanhamento/TireCasesClient";
-export default function Page(){return <TireCasesClient/>;}
+import {TireMonitoringHub} from './TireMonitoringHub';
+export default function Page(){return <TireMonitoringHub/>;}

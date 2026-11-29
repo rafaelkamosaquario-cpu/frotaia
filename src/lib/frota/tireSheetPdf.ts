@@ -6,12 +6,16 @@ import {treadProjection,tireResult,type TireCaseRow} from "./tireCases";
 import {configurationOf,positions,type InventoryRow} from "./tireInventory";
 import {tireSheetTimeline,type TireSheetStage} from "./tireSheetTimeline";
 import {rigid8x2TirePoint} from "./rigid8x2TireLayout";
+import {monitoredCase} from './tireMonitoringReport';
+import {inventoryMonitor} from './tireMonitoringRecords';
+import {monitorReadings} from './tireMonitoring';
 const n=(v:number|null|undefined,d=0)=>v==null?"Não informado":v.toLocaleString("pt-BR",{maximumFractionDigits:d});
 const date=(s:string)=>s.split('-').reverse().join('/');
 type SheetTire={id:string;code:string;dot:string;position:string;product:string;size:string;tread:string};
 type Result={codes:string;date:string;distance:number|null;initial:number|null|undefined;depth:number|null|undefined;days:number|null;wear:number|null;kmPerMm:number|null;monthly:number|null;remaining:number|null;months:number|null;total:number|null;limit:number;reference:number|null|undefined;cost:number|null;basis:string};
 export type TireSheetData={name:string;plate:string;vehicle:string;segment:string;version:number;layout:"6x4"|"8x2"|"6x2"|"4x2"|"tank"|null;tires:SheetTire[];stages:TireSheetStage[];results:Result[];inventoryNote?:string};
 export function caseSheetData(row:TireCaseRow):TireSheetData{
+ row=monitoredCase(row);
  const c=row.data,v=c.vehicle.toLowerCase();const resultGroups=new Map<string,Result>();
  for(const t of c.tires){const r=treadProjection(t,c.events);if(!r.reading)continue;
  const result:Result={codes:t.code,date:r.reading.date,distance:r.distance,initial:t.initialDepth,depth:r.reading.depth,days:r.days,wear:r.wear,kmPerMm:r.kmPerMm,monthly:r.monthly,remaining:r.remaining,months:r.months,total:r.total,limit:r.limit,reference:t.projectedLifeKm,cost:t.costInformed===false?null:t.cost,basis:r.reading.depthBasis==="conjunto"?"Sulco informado para o conjunto":"Medição conforme registro individual"};
@@ -21,8 +25,10 @@ export function caseSheetData(row:TireCaseRow):TireSheetData{
 }
 export function inventorySheetData(row:InventoryRow,vehicleId:string):TireSheetData{
  const s=row.data,v=s.vehicles.find(v=>v.id===vehicleId);if(!v)throw Error("Veículo não encontrado");const cfg=configurationOf(v),pp=positions(v),tt=s.tires.filter(t=>t.status==="montado"&&t.vehicleId===v.id),w=cfg.axes.map(a=>a.wheels).join(',');
+ const monitor=inventoryMonitor(row,vehicleId), readings=monitorReadings(monitor);const install=readings.installation;
+ const results:Result[]=monitor.monitoring.events.filter(e=>e.kind==='Inspeção').slice(-1).flatMap(e=>e.measurements.map(m=>({codes:s.tires.find(t=>t.id===m.tireId)?.fire??'',date:e.date,distance:install?e.km-install.km:null,initial:null,depth:m.depth,days:install?(Date.parse(e.date)-Date.parse(install.date))/86400000:null,wear:null,kmPerMm:null,monthly:null,remaining:null,months:null,total:null,limit:1.6,reference:null,cost:null,basis:'Medição individual; sulco inicial não registrado'})));
  const layout=cfg.kind==="caminhao"&&w==="2,4,4"&&/6\s*[x×]\s*4/i.test(cfg.label)?"6x4":cfg.kind==="caminhao"&&w==="2,2,4,4"?"8x2":cfg.kind==="cavalo"?(w==="2,4"?"4x2":w==="2,4,4"?"6x2":null):cfg.body==="tanque"&&cfg.axes.length===4?"tank":null;
- return {name:s.customer.name,plate:v.plate,vehicle:v.model+" · "+cfg.label,segment:v.segment||cfg.label,version:row.version,layout,tires:[...tt].sort((a,b)=>(a.position||"").localeCompare(b.position||"")).map(t=>({id:t.id,code:t.fire,dot:t.dot||"Não informado",position:(()=>{const pos=pp.find(p=>p.id===t.position);return pos?pos.label+(pos.axis>0?" · "+cfg.axes[pos.axis-1].role:""):"Posição não informada";})(),product:[t.brand,t.model,t.life==="1ª recapagem"?"1º RCP":t.life].join(" · "),size:t.size,tread:t.tread})),stages:v.mountingReference?[{label:"Aplicação",date:v.mountingReference.date,km:v.mountingReference.km}]:[],results:[],inventoryNote:`Resultado registrado · Produto: ${tt.length} pneus · Posição: ${[...new Set(tt.map(t=>{const p=pp.find(p=>p.id===t.position);return p&&p.axis>0?cfg.axes[p.axis-1].role:null;}).filter(Boolean))].join(" / ")||"Não informada"} · Marcação de fogo: monitorado.`};
+ return {name:s.customer.name,plate:v.plate,vehicle:v.model+" · "+cfg.label,segment:v.segment||cfg.label,version:row.version,layout,tires:[...tt].sort((a,b)=>(a.position||"").localeCompare(b.position||"")).map(t=>({id:t.id,code:t.fire,dot:t.dot||"Não informado",position:(()=>{const pos=pp.find(p=>p.id===t.position);return pos?pos.label+(pos.axis>0?" · "+cfg.axes[pos.axis-1].role:""):"Posição não informada";})(),product:[t.brand,t.model,t.life==="1ª recapagem"?"1º RCP":t.life].join(" · "),size:t.size,tread:t.tread})),stages:[...(install?[{label:"Aplicação",date:install.date,km:install.km}]:[]),...monitor.monitoring.events.map(e=>({label:e.kind,date:e.date,km:e.km}))],results,inventoryNote:`Resultado registrado · Produto: ${tt.length} pneus · Posição: ${[...new Set(tt.map(t=>{const p=pp.find(p=>p.id===t.position);return p&&p.axis>0?cfg.axes[p.axis-1].role:null;}).filter(Boolean))].join(" / ")||"Não informada"} · Marcação de fogo: monitorado.`};
 }
 export function sheetPoint(layout:TireSheetData['layout'],position:string){
  if(layout==="8x2"){const p=rigid8x2TirePoint(position);return p?{x:p.x/1024,y:p.y/1536}:null;}
