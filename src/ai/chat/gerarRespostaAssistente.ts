@@ -17,6 +17,7 @@ import {
 } from "@/lib/anthropic/tools";
 import { construirSystemPrompt } from "@/lib/anthropic/systemPrompt";
 import { saveToolExecution, type CustomerContext, type VehicleContext } from "@/ai/context/customerContext";
+import { registrarUsoIA } from "@/services/supabase/aiUsageService";
 import { appendMessage, listMessages } from "@/services/supabase/conversationService";
 import { startAnalysisRun, completeAnalysisRun, failAnalysisRun } from "@/services/supabase/analysisHistoryService";
 import { FERRAMENTAS_FROTA_IA } from "@/ai/tools";
@@ -182,6 +183,18 @@ export async function gerarRespostaAssistente(params: GerarRespostaAssistentePar
       system,
       tools,
       messages: mensagensAnthropic,
+    });
+
+    // Fire-and-forget: nunca aguardar nem deixar falha de log derrubar a resposta ao cliente.
+    void registrarUsoIA(client, {
+      companyId,
+      source: "chat_assistente",
+      provider: "anthropic",
+      model: resposta.model,
+      inputTokens: resposta.usage?.input_tokens ?? null,
+      outputTokens: resposta.usage?.output_tokens ?? null,
+      cacheCreationInputTokens: resposta.usage?.cache_creation_input_tokens ?? null,
+      cacheReadInputTokens: resposta.usage?.cache_read_input_tokens ?? null,
     });
 
     const blocosTexto = resposta.content.filter((b): b is Anthropic.TextBlock => b.type === "text");

@@ -1045,7 +1045,7 @@ export async function POST(request: Request) {
     }
 
     try {
-      const textoTranscrito = await transcreverAudio(midiaAudio.bytes, midiaAudio.contentType || audioMimeType);
+      const textoTranscrito = await transcreverAudio(midiaAudio.bytes, midiaAudio.contentType || audioMimeType, { client: admin, companyId });
       mensagemUsuario = textoTranscrito;
       inboundExtra = { ...inboundBase, content_type: "audio", metadata: { mimeType: audioMimeType, transcrito: true } };
     } catch (erroTranscricao) {

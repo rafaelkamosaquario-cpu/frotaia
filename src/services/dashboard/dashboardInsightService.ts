@@ -1,6 +1,8 @@
 import "server-only";
 import type Anthropic from "@anthropic-ai/sdk";
 import { createAnthropicClient, CLAUDE_MODEL } from "@/lib/anthropic/client";
+import { registrarUsoIA } from "@/services/supabase/aiUsageService";
+import type { SupabaseDbClient } from "@/services/supabase/types";
 
 /**
  * "Frota IA sugere" no Dashboard (V2): 1-2 frases geradas a partir do
@@ -24,7 +26,16 @@ Regras:
 - Se não houver nada relevante a destacar, diga isso em 1 frase curta (ex.: "Nenhuma pendência crítica no momento.").
 - No máximo 2 frases.`;
 
-export async function gerarInsightDashboard(resumoDados: string): Promise<string | null> {
+/**
+ * `registro` é opcional e não tem nenhum chamador hoje (esta função ainda
+ * não está conectada a nenhuma rota/componente — "V2", ver comentário do
+ * topo do arquivo) — quando for conectada, passar `client`+`companyId` pra
+ * instrumentar o uso; sem eles, segue funcionando normalmente, só sem log.
+ */
+export async function gerarInsightDashboard(
+  resumoDados: string,
+  registro?: { client: SupabaseDbClient; companyId: string }
+): Promise<string | null> {
   const anthropic = createAnthropicClient();
 
   const resposta = await anthropic.messages.create({
@@ -33,6 +44,19 @@ export async function gerarInsightDashboard(resumoDados: string): Promise<string
     system: PROMPT_SISTEMA,
     messages: [{ role: "user", content: resumoDados }],
   });
+
+  if (registro) {
+    void registrarUsoIA(registro.client, {
+      companyId: registro.companyId,
+      source: "dashboard_insight",
+      provider: "anthropic",
+      model: resposta.model,
+      inputTokens: resposta.usage?.input_tokens ?? null,
+      outputTokens: resposta.usage?.output_tokens ?? null,
+      cacheCreationInputTokens: resposta.usage?.cache_creation_input_tokens ?? null,
+      cacheReadInputTokens: resposta.usage?.cache_read_input_tokens ?? null,
+    });
+  }
 
   const texto = resposta.content
     .filter((bloco): bloco is Anthropic.TextBlock => bloco.type === "text")

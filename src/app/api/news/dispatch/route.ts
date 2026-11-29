@@ -55,7 +55,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ ok: true, empresas: 0, enviados: 0, falhas: 0 });
   }
 
-  const resumo = await gerarResumoNoticias().catch((erro) => {
+  const resumo = await gerarResumoNoticias(admin).catch((erro) => {
     captureError({ event: "news_dispatch_geracao_falhou", route: ROTA, error: erro });
     return null;
   });

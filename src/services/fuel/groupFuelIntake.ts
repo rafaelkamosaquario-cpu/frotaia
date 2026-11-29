@@ -152,7 +152,7 @@ export async function processGroupFuel(client: SupabaseDbClient, input: GroupFue
       const typed = !input.image?.imageUrl ? typedTruckEvidence(text, field) : null;
       const explicit = typed
         ? fuelEvidenceSchema.parse({ ...emptyFuelEvidence, ...typed })
-        : await extractFuelEvidence(text, input.image);
+        : await extractFuelEvidence(text, input.image, { client, companyId: config.companyId });
       const before = state;
       state = acceptTruckReadings(applyTruckEvidence(state, explicit), vehicles);
       if (state.equipmentMode) {

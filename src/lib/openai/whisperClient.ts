@@ -1,5 +1,7 @@
 import "server-only";
 import { getWhisperConfig } from "./whisperConfig";
+import { registrarUsoIA } from "@/services/supabase/aiUsageService";
+import type { SupabaseDbClient } from "@/services/supabase/types";
 
 /**
  * Cliente mínimo da API de transcrição da OpenAI (`gpt-4o-mini-transcribe`)
@@ -35,8 +37,22 @@ function extensaoDoMimeType(mimeType: string): string {
   return "ogg";
 }
 
-/** Lança WhisperApiError em qualquer falha (rede, formato rejeitado, transcrição vazia) — nunca devolve texto inventado. */
-export async function transcreverAudio(bytes: Uint8Array, mimeType: string): Promise<string> {
+interface RespostaTranscricao {
+  text?: string;
+  // gpt-4o-mini-transcribe é faturado por TOKEN, não por duração/segundos
+  // (confirmado na referência oficial da API — diferente do whisper-1, que
+  // usa usage.type="duration"+seconds). verbose_json não é suportado por
+  // este modelo, então nunca pedimos esse response_format.
+  usage?: { type?: string; input_tokens?: number; output_tokens?: number; total_tokens?: number; input_token_details?: { audio_tokens?: number; text_tokens?: number } };
+}
+
+/**
+ * Lança WhisperApiError em qualquer falha (rede, formato rejeitado,
+ * transcrição vazia) — nunca devolve texto inventado. `registro` é
+ * opcional, só pro log de uso de IA (nunca grava o áudio nem o texto
+ * transcrito, só os contadores de token da resposta).
+ */
+export async function transcreverAudio(bytes: Uint8Array, mimeType: string, registro?: { client: SupabaseDbClient; companyId: string }): Promise<string> {
   const { OPENAI_API_KEY } = getWhisperConfig();
 
   const formData = new FormData();
@@ -55,9 +71,22 @@ export async function transcreverAudio(bytes: Uint8Array, mimeType: string): Pro
     throw new WhisperApiError("Falha na comunicação com a API de transcrição.", response.status);
   }
 
-  const body = (await response.json()) as { text?: string };
+  const body = (await response.json()) as RespostaTranscricao;
   if (!body.text || !body.text.trim()) {
     throw new WhisperApiError("A transcrição voltou vazia.");
+  }
+
+  if (registro) {
+    void registrarUsoIA(registro.client, {
+      companyId: registro.companyId,
+      source: "transcricao_audio",
+      provider: "openai",
+      model: MODELO_TRANSCRICAO,
+      inputTokens: body.usage?.input_tokens ?? null,
+      outputTokens: body.usage?.output_tokens ?? null,
+      audioTokens: body.usage?.input_token_details?.audio_tokens ?? null,
+      totalTokens: body.usage?.total_tokens ?? null,
+    });
   }
 
   return body.text.trim();

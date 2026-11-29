@@ -218,3 +218,41 @@ describe("gerarRespostaAssistente — ferramentasExecutadas no retorno", () => {
   });
 });
 vi.mock("@/services/supabase/appAddonService",()=>({getAppAddonState:async()=>({allowed:true,baseActive:true,preserved:true,until:null})}));
+
+describe("gerarRespostaAssistente — log interno de uso de IA (ai_usage_log)", () => {
+  it("grava 1 linha por rodada com os tokens reais de resposta.usage, nunca texto da conversa", async () => {
+    const insert = vi.fn().mockResolvedValue({ error: null });
+    const from = vi.fn(() => ({ insert, update: vi.fn().mockReturnValue({ eq: vi.fn() }) }));
+    messagesCreate.mockResolvedValueOnce({
+      model: "claude-sonnet-5-mock",
+      usage: { input_tokens: 200, output_tokens: 55, cache_creation_input_tokens: null, cache_read_input_tokens: 10 },
+      ...respostaTextoFinal("resposta qualquer"),
+    });
+    const { gerarRespostaAssistente } = await import("./gerarRespostaAssistente");
+    await gerarRespostaAssistente({
+      client: { from } as never, userId: "user-1", companyId: "empresa-1",
+      conversation: CONVERSATION, customerContext: CUSTOMER_CONTEXT, vehicleContext: VEHICLE_CONTEXT,
+      mensagemUsuario: "qualquer coisa",
+    });
+    expect(from).toHaveBeenCalledWith("ai_usage_log");
+    expect(insert).toHaveBeenCalledWith(expect.objectContaining({
+      company_id: "empresa-1", source: "chat_assistente", provider: "anthropic", model: "claude-sonnet-5-mock",
+      input_tokens: 200, output_tokens: 55, cache_creation_input_tokens: null, cache_read_input_tokens: 10,
+    }));
+    expect(JSON.stringify(insert.mock.calls[0])).not.toContain("qualquer coisa");
+  });
+
+  it("resposta sem usage (mock antigo) não derruba a conversa — defensivo", async () => {
+    const insert = vi.fn().mockResolvedValue({ error: null });
+    const from = vi.fn(() => ({ insert, update: vi.fn().mockReturnValue({ eq: vi.fn() }) }));
+    messagesCreate.mockResolvedValueOnce(respostaTextoFinal("sem usage no mock"));
+    const { gerarRespostaAssistente } = await import("./gerarRespostaAssistente");
+    const resposta = await gerarRespostaAssistente({
+      client: { from } as never, userId: "user-1", companyId: "empresa-1",
+      conversation: CONVERSATION, customerContext: CUSTOMER_CONTEXT, vehicleContext: VEHICLE_CONTEXT,
+      mensagemUsuario: "oi",
+    });
+    expect(resposta.message.content).toBe("sem usage no mock");
+    expect(insert).toHaveBeenCalledWith(expect.objectContaining({ input_tokens: null, output_tokens: null }));
+  });
+});
