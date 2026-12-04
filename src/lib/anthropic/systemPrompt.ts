@@ -25,7 +25,7 @@ const LABEL_CATEGORIA_MEMORIA: Record<AiMemoryTypeEnum, string> = {
  * salvos, não a mensagem atual, seguindo a ordem de precedência documentada
  * em src/ai/context/customerContext.ts.
  */
-export function construirSystemPrompt(customer: CustomerContext, vehicle: VehicleContext, agora: Date, modoDemo = false, experienciaWhatsappV1 = false): string {
+export function construirSystemPrompt(customer: CustomerContext, vehicle: VehicleContext, agora: Date, modoDemo = false, experienciaWhatsappV1 = false, appJaIncluido = false): string {
   const timezone = customer.company?.timezone ?? "America/Sao_Paulo";
   const dataHoraAtual = new Intl.DateTimeFormat("pt-BR", {
     dateStyle: "full",
@@ -124,7 +124,7 @@ export function construirSystemPrompt(customer: CustomerContext, vehicle: Vehicl
     `Data e hora atual: ${dataHoraAtual} (fuso ${timezone}).`,
     "",
     "O que o Frota IA faz (referência completa — use quando o cliente pedir um resumo das funções):",
-    experienciaWhatsappV1 ? ajudaConversacionalV1() : construirTextoAjudaCompleto(),
+    experienciaWhatsappV1 ? ajudaConversacionalV1() : construirTextoAjudaCompleto(appJaIncluido),
   ];
 
   if (customer.profile?.full_name) linhas.push(`Nome da pessoa/motorista: ${customer.profile.full_name}. Não confundir com o nome do veículo ou da empresa.`);

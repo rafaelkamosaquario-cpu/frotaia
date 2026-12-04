@@ -103,7 +103,7 @@ export const CATEGORIAS_AJUDA: CategoriaAjuda[] = [
     id: "documentos",
     emoji: "📄",
     titulo: "Documentos e vencimentos",
-    descricao: "Leio fotos, PDFs e planilhas compatíveis enviados pelo WhatsApp. A geração e consulta de relatórios são funções do adicional do aplicativo. No aplicativo, converse por texto ou voz compatível; arquivos são enviados pelo WhatsApp.",
+    descricao: "Leio fotos, PDFs e planilhas compatíveis enviados pelo WhatsApp. A geração e consulta de relatórios são funções do aplicativo. No aplicativo, converse por texto; arquivos são enviados pelo WhatsApp.",
     exemplos: ["Manda foto de nota fiscal, CRLV, CT-e ou comprovante de seguro", "Gera o relatório dessa análise em PDF", "Quais documentos eu já gerei?"],
     persona: "frota",
   },
@@ -239,13 +239,22 @@ export function ehPedidoDeGuia(texto: string | undefined | null): boolean {
  * apareça neste texto — por isso o asterisco (removido na preparação
  * pra voz), nunca o emoji, carrega a ênfase aqui.
  */
-export function construirTextoAjudaCompleto(): string {
+/**
+ * `appJaIncluido` reflete o acesso real da empresa ao app (mesmo cálculo de
+ * `getAppAddonState(...).allowed`) — nunca hardcoda por plano aqui, porque
+ * cobre tanto quem contratou a oferta única (12/2026) quanto quem manteve
+ * acesso por uma condição anterior (preserved/adicional ainda vigente).
+ */
+export function construirTextoAjudaCompleto(appJaIncluido = false): string {
   const intro = "Sou o Frota IA, seu assistente na estrada. Você tem 4 especialistas aqui dentro:";
   const grupos = PERSONAS.map((persona) => {
     const categoriasDaPersona = CATEGORIAS_AJUDA.filter((categoria) => categoria.persona === persona.id);
     const corpo = categoriasDaPersona.map((categoria) => `${categoria.titulo}\n${categoria.descricao}`).join("\n\n");
     return `*${persona.titulo} — ${persona.tagline}*\n${corpo}`;
   }).join("\n\n");
-  return `${intro}\n\n${grupos}\n\nO plano WhatsApp e o adicional do aplicativo são contratados separadamente. Adicional: R$ 9,90 por um mês, sem renovação automática; requer plano WhatsApp ativo. Clientes com acesso já incluído mantêm sua condição. Instalar o aplicativo não ativa as funções pagas. Conheça: https://frotaia.up.railway.app/adicional-aplicativo`;
+  const rodape = appJaIncluido
+    ? "O aplicativo já está incluído na sua assinatura, sem custo adicional."
+    : "O plano WhatsApp e o adicional do aplicativo são contratados separadamente. Adicional: R$ 9,90 por um mês, sem renovação automática; requer plano WhatsApp ativo. Instalar o aplicativo não ativa as funções pagas. Conheça: https://frotaia.up.railway.app/adicional-aplicativo";
+  return `${intro}\n\n${grupos}\n\n${rodape}`;
 }
 

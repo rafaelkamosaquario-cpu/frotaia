@@ -172,7 +172,7 @@ export async function gerarRespostaAssistente(params: GerarRespostaAssistentePar
   // A apresentação aprovada é conteúdo fixo, não uma resposta livre do modelo.
   // Mantém a persistência normal e não intercepta imagens ou pedidos compostos.
   if (!params.modoDemo && !params.conteudoMultimodal?.length && ehPedidoExatoDeApresentacao(mensagemUsuario)) {
-    const content = construirTextoAjudaCompleto();
+    const content = construirTextoAjudaCompleto(appState.allowed);
     const saved = await appendMessage(client, {
       conversation_id: conversation.id, company_id: companyId, user_id: userId,
       role: "assistant", direction: "outbound", content,
@@ -188,7 +188,7 @@ export async function gerarRespostaAssistente(params: GerarRespostaAssistentePar
   });
 
   const anthropic = createAnthropicClient();
-  const system = construirSystemPrompt(customerContext, vehicleContext, new Date(), params.modoDemo, params.experienciaWhatsappV1) + "\n\n" + runtimeAccessPrompt(!!params.modoDemo, params.operationalAccessAllowed) + appInstruction;
+  const system = construirSystemPrompt(customerContext, vehicleContext, new Date(), params.modoDemo, params.experienciaWhatsappV1, appState.allowed) + "\n\n" + runtimeAccessPrompt(!!params.modoDemo, params.operationalAccessAllowed) + appInstruction;
   const todasFerramentas = construirFerramentasAnthropic().filter(f=>addonToolAllowed(f.name,appState,!!params.experienciaWhatsappV1));
   const ferramentasProprias = params.ferramentasPermitidas
     ? todasFerramentas.filter((f) => params.ferramentasPermitidas!.includes(f.name as FrotaIaToolName))
