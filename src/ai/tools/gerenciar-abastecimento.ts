@@ -147,6 +147,20 @@ async function executar(entrada: GerenciarAbastecimentoEntrada): Promise<Gerenci
         return respostaFalha(modo, ['A data do abastecimento precisa estar em "YYYY-MM-DD" — nunca uma expressão relativa.']);
       }
 
+      // ACHADO (auditoria 12/2026, evidência real em produção — tool_executions
+      // ids 4a8b29c2.../90755552..., company 9db64ab7..., 2026-11-30 10:44):
+      // quando o modelo manda a PLACA em vez do uuid em veiculoId (ex.: "ABC0125"),
+      // getVehicle() propaga o erro Postgres 22P02 "invalid input syntax for type
+      // uuid" (vehicleService.ts:30, `if (error) throw error`) e cai no catch
+      // genérico desta função (linha ~318), virando a mensagem vaga "Não foi
+      // possível concluir a ação... confira os dados" em vez de um erro claro
+      // de "veículo não encontrado". De 11 execuções reais desta ferramenta,
+      // 4 vieram marcadas sucesso:false — 3 são o fluxo normal de "faltou
+      // veiculoId, pedi de volta, o cliente completou" (comportamento correto,
+      // não bug); só esta é o bug real. Não corrigido aqui — fix seria validar
+      // formato UUID (ou capturar o código 22P02) antes de chamar getVehicle,
+      // mas isso toca fluxo financeiro e fica para decisão/implementação
+      // separada do Rafael.
       const veiculo = await getVehicle(admin, entrada.veiculoId!);
       if (!veiculo || veiculo.company_id !== companyId) {
         return respostaFalha(modo, ["Não encontrei esse veículo para esta empresa — use LISTAR de veículos antes se houver dúvida sobre qual é."], ["veiculoId"]);
