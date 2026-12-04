@@ -103,6 +103,17 @@ export interface GerenciarAbastecimentoResultado extends ResultadoFerramentaBase
 }
 
 const DATA_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+/**
+ * Fix 12/2026 (auditoria, evidência real em produção — tool_executions ids
+ * 4a8b29c2.../90755552..., 2026-11-30): sem esta checagem, um veiculoId que
+ * não é uuid (ex.: o modelo manda a placa "ABC0125") faz getVehicle() lançar
+ * o erro Postgres 22P02 "invalid input syntax for type uuid", que caía no
+ * catch genérico desta ferramenta — mensagem vaga em vez de dizer que o
+ * veículo não foi identificado. Não implementa lookup por placa (fora de
+ * escopo) — só recusa o formato inválido antes de bater no banco.
+ */
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const MSG_VEICULO_ID_INVALIDO = "Não consegui identificar esse veículo — o valor enviado não é um identificador válido (parece ser outra informação, como placa ou nome). Use LISTAR de veículos antes se houver dúvida sobre qual é.";
 
 function mapaAbastecimento(row: FuelFillupRow): AbastecimentoResumo {
   return {
@@ -147,20 +158,9 @@ async function executar(entrada: GerenciarAbastecimentoEntrada): Promise<Gerenci
         return respostaFalha(modo, ['A data do abastecimento precisa estar em "YYYY-MM-DD" — nunca uma expressão relativa.']);
       }
 
-      // ACHADO (auditoria 12/2026, evidência real em produção — tool_executions
-      // ids 4a8b29c2.../90755552..., company 9db64ab7..., 2026-11-30 10:44):
-      // quando o modelo manda a PLACA em vez do uuid em veiculoId (ex.: "ABC0125"),
-      // getVehicle() propaga o erro Postgres 22P02 "invalid input syntax for type
-      // uuid" (vehicleService.ts:30, `if (error) throw error`) e cai no catch
-      // genérico desta função (linha ~318), virando a mensagem vaga "Não foi
-      // possível concluir a ação... confira os dados" em vez de um erro claro
-      // de "veículo não encontrado". De 11 execuções reais desta ferramenta,
-      // 4 vieram marcadas sucesso:false — 3 são o fluxo normal de "faltou
-      // veiculoId, pedi de volta, o cliente completou" (comportamento correto,
-      // não bug); só esta é o bug real. Não corrigido aqui — fix seria validar
-      // formato UUID (ou capturar o código 22P02) antes de chamar getVehicle,
-      // mas isso toca fluxo financeiro e fica para decisão/implementação
-      // separada do Rafael.
+      if (!UUID_REGEX.test(entrada.veiculoId!)) {
+        return respostaFalha(modo, [MSG_VEICULO_ID_INVALIDO], ["veiculoId"]);
+      }
       const veiculo = await getVehicle(admin, entrada.veiculoId!);
       if (!veiculo || veiculo.company_id !== companyId) {
         return respostaFalha(modo, ["Não encontrei esse veículo para esta empresa — use LISTAR de veículos antes se houver dúvida sobre qual é."], ["veiculoId"]);
@@ -236,6 +236,9 @@ async function executar(entrada: GerenciarAbastecimentoEntrada): Promise<Gerenci
       if (!entrada.veiculoId) {
         return respostaFalha(modo, ["Preciso saber de qual veículo calcular o consumo médio real."], ["veiculoId"]);
       }
+      if (!UUID_REGEX.test(entrada.veiculoId)) {
+        return respostaFalha(modo, [MSG_VEICULO_ID_INVALIDO], ["veiculoId"]);
+      }
       const veiculo = await getVehicle(admin, entrada.veiculoId);
       if (!veiculo || veiculo.company_id !== companyId) {
         return respostaFalha(modo, ["Não encontrei esse veículo para esta empresa."], ["veiculoId"]);
@@ -274,6 +277,9 @@ async function executar(entrada: GerenciarAbastecimentoEntrada): Promise<Gerenci
         return respostaFalha(modo, ['A data do abastecimento precisa estar em "YYYY-MM-DD" — nunca uma expressão relativa.']);
       }
       if (entrada.veiculoId) {
+        if (!UUID_REGEX.test(entrada.veiculoId)) {
+          return respostaFalha(modo, [MSG_VEICULO_ID_INVALIDO], ["veiculoId"]);
+        }
         const veiculo = await getVehicle(admin, entrada.veiculoId);
         if (!veiculo || veiculo.company_id !== companyId) {
           return respostaFalha(modo, ["Não encontrei esse veículo para esta empresa."], ["veiculoId"]);
