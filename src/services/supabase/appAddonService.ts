@@ -25,5 +25,11 @@ export async function getAppAddonState(companyId: string): Promise<AddonState> {
   // assinantes anteriores ao cutover continuam só pelo caminho antigo
   // (preserved/until), sem nenhuma mudança automática de acesso para eles.
   const incluidoPelaOfertaUnica = appIncludedByPlano(subscription?.plan, subscription?.trial_iniciado_em);
-  return { baseActive, preserved, until, allowed: incluidoPelaOfertaUnica ? baseActive : addonAllowed(baseActive, preserved, until) };
+  return {
+    baseActive,
+    preserved,
+    until,
+    allowed: incluidoPelaOfertaUnica ? baseActive : addonAllowed(baseActive, preserved, until),
+    incluidoPelaOfertaUnica,
+  };
 }

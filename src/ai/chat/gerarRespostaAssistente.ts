@@ -141,7 +141,11 @@ export async function gerarRespostaAssistente(params: GerarRespostaAssistentePar
   }
 
   const appState = params.modoDemo ? {allowed:false,baseActive:false,preserved:false,until:null} : customerContext.profile?.is_admin ? {allowed:true,baseActive:true,preserved:true,until:null} : await getAppAddonState(companyId);
-  const appInstruction = appState.preserved ? "" : "\nOFERTA VERIFICADA: WhatsApp registra receitas/despesas e analisa fretes/custos. Aplicativo adicional R$9,90/mês em https://frotaia.up.railway.app/adicional-aplicativo, requer plano-base ativo. Avisos, Agenda Google, notícias e relatórios são funções do aplicativo; no WhatsApp oriente abrir o aplicativo. Não prometa agendamento nem PDF sem ferramenta autorizada. Instalação não ativa acesso. Situação do adicional: "+(appState.allowed?"ativo":"não ativo")+".";
+  const appInstruction = appState.preserved
+    ? ""
+    : appState.incluidoPelaOfertaUnica
+      ? "\nOFERTA VERIFICADA: este plano Individual já inclui o aplicativo sem custo adicional (oferta única, sem adicional de R$9,90 separado). Avisos, Agenda Google, notícias e relatórios são funções do aplicativo — no WhatsApp, explique isso e use vincular_painel para o link oficial de acesso se o cliente ainda não vinculou a conta; se já vinculou, oriente abrir o aplicativo normalmente. Peça autorização da Agenda Google só quando o recurso pedido realmente depender dela, nunca de forma genérica/antecipada. Não prometa agendamento nem PDF sem ferramenta autorizada, e nunca diga que um lembrete ou outra ação do aplicativo foi concluído sem confirmação real da ferramenta."
+      : "\nOFERTA VERIFICADA: WhatsApp registra receitas/despesas e analisa fretes/custos. Aplicativo adicional R$9,90/mês em https://frotaia.up.railway.app/adicional-aplicativo, requer plano-base ativo. Avisos, Agenda Google, notícias e relatórios são funções do aplicativo — no WhatsApp use vincular_painel para o link oficial de acesso se o cliente ainda não vinculou a conta, e oriente contratar o adicional se não estiver ativo. Não prometa agendamento nem PDF sem ferramenta autorizada. Instalação não ativa acesso. Situação do adicional: "+(appState.allowed?"ativo":"não ativo")+".";
   const historico = await listMessages(client, conversation.id, 0, 30);
   const mensagensAnthropic: Anthropic.MessageParam[] = historico
     .slice()
@@ -272,7 +276,10 @@ export async function gerarRespostaAssistente(params: GerarRespostaAssistentePar
     for (const bloco of blocosFerramenta) {
       if (!addonToolAllowed(bloco.name,appState,!!params.experienciaWhatsappV1) || (params.ferramentasPermitidas && !params.ferramentasPermitidas.includes(bloco.name as FrotaIaToolName))) {
         resultadosFerramentas.push({ type: "tool_result", tool_use_id: bloco.id,
-          content: "Esta ferramenta não está disponível neste canal ou acesso. Não foi executada. Consulte as condições do adicional em https://frotaia.up.railway.app/adicional-aplicativo.", is_error: true });
+          content: "Esta ferramenta não está disponível neste canal ou acesso. Não foi executada. " + (appState.incluidoPelaOfertaUnica
+            ? "Este recurso é do aplicativo, já incluso nesta assinatura sem custo adicional — use vincular_painel para o link oficial de acesso."
+            : "Este recurso é do aplicativo. Consulte as condições do adicional em https://frotaia.up.railway.app/adicional-aplicativo."),
+          is_error: true });
         continue;
       }
       const ferramenta = FERRAMENTAS_FROTA_IA.find((f) => f.nome === bloco.name);

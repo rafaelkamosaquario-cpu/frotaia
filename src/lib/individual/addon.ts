@@ -23,7 +23,14 @@ export function isIndividualOferta(plan: string | null | undefined): boolean {
 export function appIncludedByPlano(plan: string | null | undefined, trialIniciadoEm: string | null | undefined): boolean {
   return isIndividualOferta(plan) && !!trialIniciadoEm && Date.parse(trialIniciadoEm) >= Date.parse(INDIVIDUAL_APP_INCLUDED_SINCE);
 }
-export type AddonState = { allowed: boolean; baseActive: boolean; preserved: boolean; until: string | null };
+/**
+ * `incluidoPelaOfertaUnica` (opcional, default undefined/false nos literais
+ * usados pra demo/admin — ver gerarRespostaAssistente.ts): true só quando o
+ * acesso vem de appIncludedByPlano (oferta única 12/2026), nunca de
+ * preserved/until — usado só pra escolher o texto certo no system prompt
+ * (não anunciar o adicional pago pra quem já tem o app incluso de graça).
+ */
+export type AddonState = { allowed: boolean; baseActive: boolean; preserved: boolean; until: string | null; incluidoPelaOfertaUnica?: boolean };
 export function addonAllowed(baseActive: boolean, preserved: boolean, until: string | null, now = Date.now()) {
   return baseActive && (preserved || (!!until && Date.parse(until) > now));
 }

@@ -217,7 +217,63 @@ describe("gerarRespostaAssistente — ferramentasExecutadas no retorno", () => {
     expect(resposta.ferramentasExecutadas).toEqual([]);
   });
 });
-vi.mock("@/services/supabase/appAddonService",()=>({getAppAddonState:async()=>({allowed:true,baseActive:true,preserved:true,until:null})}));
+const getAppAddonState = vi.fn().mockResolvedValue({ allowed: true, baseActive: true, preserved: true, until: null });
+vi.mock("@/services/supabase/appAddonService", () => ({ getAppAddonState: (...a: unknown[]) => getAppAddonState(...a) }));
+
+describe("gerarRespostaAssistente — oferta única (12/2026): roteamento de recurso do app no WhatsApp", () => {
+  it("cliente incluído pela oferta única: system prompt explica inclusão (não menciona o adicional pago)", async () => {
+    getAppAddonState.mockResolvedValueOnce({ allowed: true, baseActive: true, preserved: false, until: null, incluidoPelaOfertaUnica: true });
+    messagesCreate.mockResolvedValueOnce(respostaTextoFinal("oi"));
+    const { gerarRespostaAssistente } = await import("./gerarRespostaAssistente");
+
+    await gerarRespostaAssistente({
+      client: {} as never, userId: "user-1", companyId: "empresa-1",
+      conversation: CONVERSATION, customerContext: CUSTOMER_CONTEXT, vehicleContext: VEHICLE_CONTEXT,
+      mensagemUsuario: "oi", experienciaWhatsappV1: true,
+    });
+
+    const system = messagesCreate.mock.calls[0][0].system as string;
+    expect(system).toContain("já inclui o aplicativo sem custo adicional");
+    expect(system).toContain("vincular_painel");
+    expect(system).not.toContain("Aplicativo adicional R$9,90/mês");
+  });
+
+  it("recurso do app (gerenciar_google_calendar) chamado no WhatsApp por cliente incluído: tool_result orienta vincular_painel, sem mencionar o adicional pago", async () => {
+    getAppAddonState.mockResolvedValueOnce({ allowed: true, baseActive: true, preserved: false, until: null, incluidoPelaOfertaUnica: true });
+    messagesCreate.mockResolvedValueOnce(respostaToolUse("gerenciar_google_calendar"));
+    messagesCreate.mockResolvedValueOnce(respostaTextoFinal("esse recurso é do aplicativo"));
+    const { gerarRespostaAssistente } = await import("./gerarRespostaAssistente");
+
+    await gerarRespostaAssistente({
+      client: {} as never, userId: "user-1", companyId: "empresa-1",
+      conversation: CONVERSATION, customerContext: CUSTOMER_CONTEXT, vehicleContext: VEHICLE_CONTEXT,
+      mensagemUsuario: "quero configurar um lembrete", experienciaWhatsappV1: true,
+    });
+
+    const mensagensSegundaRodada = messagesCreate.mock.calls[1][0].messages;
+    const toolResult = mensagensSegundaRodada[mensagensSegundaRodada.length - 1].content[0].content as string;
+    expect(toolResult).toContain("já incluso nesta assinatura sem custo adicional");
+    expect(toolResult).toContain("vincular_painel");
+    expect(toolResult).not.toContain("Consulte as condições do adicional");
+  });
+
+  it("mesmo recurso do app, cliente NÃO incluído (legado): tool_result continua orientando o adicional pago", async () => {
+    getAppAddonState.mockResolvedValueOnce({ allowed: false, baseActive: true, preserved: false, until: null, incluidoPelaOfertaUnica: false });
+    messagesCreate.mockResolvedValueOnce(respostaToolUse("gerenciar_google_calendar"));
+    messagesCreate.mockResolvedValueOnce(respostaTextoFinal("esse recurso é do aplicativo"));
+    const { gerarRespostaAssistente } = await import("./gerarRespostaAssistente");
+
+    await gerarRespostaAssistente({
+      client: {} as never, userId: "user-1", companyId: "empresa-1",
+      conversation: CONVERSATION, customerContext: CUSTOMER_CONTEXT, vehicleContext: VEHICLE_CONTEXT,
+      mensagemUsuario: "quero configurar um lembrete", experienciaWhatsappV1: true,
+    });
+
+    const mensagensSegundaRodada = messagesCreate.mock.calls[1][0].messages;
+    const toolResult = mensagensSegundaRodada[mensagensSegundaRodada.length - 1].content[0].content as string;
+    expect(toolResult).toContain("Consulte as condições do adicional");
+  });
+});
 
 describe("gerarRespostaAssistente — log interno de uso de IA (ai_usage_log)", () => {
   it("grava 1 linha por rodada via RPC log_ai_usage, com canal derivado (sem experienciaWhatsappV1/origemPainelDeGestao = app) e nunca texto da conversa", async () => {
