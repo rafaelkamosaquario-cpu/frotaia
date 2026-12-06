@@ -32,7 +32,10 @@ export async function POST(request:Request){
   const channel=channels?.find(r=>r.company_id===c.companyId);
   if(ids.size!==1||!channel)return reply({error:"Vínculo ambíguo ou diferente. Confira o cadastro."},409);
   const state=await getAppAddonState(c.companyId);
-  if(state.preserved)return reply({error:"Aplicativo já incluído. Não cobre adicional."},409);
+  // Mesma regra da rota de checkout do cliente (api/individual/addon):
+  // nunca grava pagamento do adicional pra quem já tem o app incluso pela
+  // oferta única, mesmo que alguém tente confirmar manualmente.
+  if(state.preserved||state.incluidoPelaOfertaUnica)return reply({error:"Aplicativo já incluído. Não cobre adicional."},409);
   const {data,error:saveError}=await admin.rpc("confirm_individual_app_payment",{p_company:c.companyId,p_source:"manual",p_reference:c.reference,p_amount:c.amountCents,p_paid_at:c.paidAt,p_status:"approved",p_actor:user.id,p_phone:channel.phone_e164});
   if(saveError)return reply({error:["22023","23505","42501"].includes(saveError.code)?saveError.message:"Liberação não confirmada. Tente novamente com a mesma referência."},409);
   return reply({receipt:data});
