@@ -654,36 +654,63 @@ describe("Inversão do funil (09/2026) — demo pré-cadastro antes das 11 pergu
     expect(sendWhatsappText).toHaveBeenCalledWith("+5541999998888", expect.stringContaining("teste gratuito"));
   });
 
-  it("CTA 'Ver planos': mostra os 3 botões de plano e marca awaitingPlanChoice", async () => {
+  it("CTA 'Assinar o Frota IA': vai direto pra oferta do Individual (sem perguntar qual plano) e marca checkoutMpOfertadoPlano", async () => {
     resolveOrCreateUserByPhone.mockResolvedValue({ userId: USER_ID, channelId: "canal-1", isNew: false });
     getOnboardingSession.mockResolvedValue({ state: "awaiting_demo_input", collected_data: { companyId: EMPRESA, demoTrack: "frete" } });
 
     await chamarWebhook(mensagemBotao("demo_ver_planos"))();
 
-    expect(sendWhatsappButtons).toHaveBeenCalledWith(
+    expect(sendWhatsappButtons).not.toHaveBeenCalled();
+    expect(sendWhatsappText).toHaveBeenCalledWith(
       "+5541999998888",
-      expect.anything(),
-      expect.arrayContaining([
-        expect.objectContaining({ id: "demo_plano_individual" }),
-        expect.objectContaining({ id: "demo_plano_essencial" }),
-        expect.objectContaining({ id: "demo_plano_pro" }),
-      ])
+      expect.stringContaining("R$ 89,90")
+    );
+    expect(sendWhatsappText).toHaveBeenCalledWith(
+      "+5541999998888",
+      expect.stringContaining("sem cobrança adicional")
     );
     expect(updateOnboardingSession).toHaveBeenCalledWith(
       expect.anything(),
       USER_ID,
-      expect.objectContaining({ collectedData: expect.objectContaining({ awaitingPlanChoice: true }) })
+      expect.objectContaining({ collectedData: expect.objectContaining({ awaitingPlanChoice: false, checkoutMpOfertadoPlano: "INDIVIDUAL_MENSAL" }) })
     );
   });
 
-  it("texto 'quero assinar' durante a demo também abre os botões de plano, sem precisar do CTA aparecer antes", async () => {
+  it("texto 'quero assinar' durante a demo também vai direto pra oferta do Individual, sem perguntar qual plano", async () => {
     resolveOrCreateUserByPhone.mockResolvedValue({ userId: USER_ID, channelId: "canal-1", isNew: false });
     getOnboardingSession.mockResolvedValue({ state: "awaiting_demo_input", collected_data: { companyId: EMPRESA, demoTrack: "frete" } });
 
     await chamarWebhook(mensagemTexto("quero assinar"))();
 
-    expect(sendWhatsappButtons).toHaveBeenCalled();
+    expect(sendWhatsappButtons).not.toHaveBeenCalled();
+    expect(sendWhatsappText).toHaveBeenCalledWith("+5541999998888", expect.stringContaining("R$ 89,90"));
     expect(gerarRespostaAssistente).not.toHaveBeenCalled();
+  });
+
+  it("relato de falha no checkout do Mercado Pago (depois de 'Assinar o Frota IA') oferece Pix com atendimento do Rafael, nunca antes", async () => {
+    resolveOrCreateUserByPhone.mockResolvedValue({ userId: USER_ID, channelId: "canal-1", isNew: false });
+    getOnboardingSession.mockResolvedValue({
+      state: "awaiting_demo_input",
+      collected_data: { companyId: EMPRESA, demoTrack: "frete", checkoutMpOfertadoPlano: "INDIVIDUAL_MENSAL" },
+    });
+
+    await chamarWebhook(mensagemTexto("não consegui pagar"))();
+
+    expect(sendWhatsappText).toHaveBeenCalledWith("+5541999998888", expect.stringContaining("https://wa.me/5541997295836"));
+    expect(updateOnboardingSession).toHaveBeenCalledWith(
+      expect.anything(),
+      USER_ID,
+      expect.objectContaining({ collectedData: expect.objectContaining({ checkoutMpOfertadoPlano: null }) })
+    );
+  });
+
+  it("sem checkoutMpOfertadoPlano salvo, 'não consegui pagar' não dispara o Pix assistido sozinho", async () => {
+    resolveOrCreateUserByPhone.mockResolvedValue({ userId: USER_ID, channelId: "canal-1", isNew: false });
+    getOnboardingSession.mockResolvedValue({ state: "awaiting_demo_input", collected_data: { companyId: EMPRESA, demoTrack: "frete" } });
+
+    await chamarWebhook(mensagemTexto("não consegui pagar"))();
+
+    expect(sendWhatsappText).not.toHaveBeenCalledWith(expect.anything(), expect.stringContaining("https://wa.me/5541997295836"));
   });
 
   it("escolher Essencial depois de 'Ver planos' encaminha para configuração", async () => {

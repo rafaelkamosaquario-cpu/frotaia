@@ -11,7 +11,7 @@ export function askDemoChoice(): OnboardingReply {
     { id: "custo", title: "Calcular um custo" },
     { id: "documentos", title: "Ler foto ou documento" },
     { id: "funcionalidades", title: "O que o Frota IA faz?" },
-    { id: "demo_ver_planos", title: "Conhecer os planos" },
+    { id: "demo_ver_planos", title: "Assinar o Frota IA" },
   ] };
 }
 const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();

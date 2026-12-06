@@ -114,7 +114,13 @@ export function CheckoutGate({ checkoutToken, companyName, planoPreSelecionado }
 
         {!mostrarEmail ? (
           <div className="space-y-4">
-            <div className="grid grid-cols-3 gap-2">
+            {/* Ajuste de UX (12/2026): link vindo do atalho "Assinar o Frota IA"
+                já chega pré-selecionado em INDIVIDUAL — mostra só esse tier,
+                com mensal/anual, sem o seletor de Essencial/Pro. Não remove
+                nenhum plano do catálogo nem de outros caminhos (ex.: links da
+                landing que pré-selecionam Essencial/Pro continuam mostrando o
+                seletor normalmente). */}
+            {inicial.tier !== "INDIVIDUAL" && <div className="grid grid-cols-3 gap-2">
               {TIERS.map((t) => (
                 <button
                   key={t.tier}
@@ -132,7 +138,7 @@ export function CheckoutGate({ checkoutToken, companyName, planoPreSelecionado }
                   </p>
                 </button>
               ))}
-            </div>
+            </div>}
 
             <div className="flex rounded-lg border border-border p-1">
               <button

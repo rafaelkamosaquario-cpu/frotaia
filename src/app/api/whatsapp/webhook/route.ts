@@ -22,6 +22,7 @@ import { loadCustomerContext, loadVehicleContext } from "@/ai/context/customerCo
 import { getOrCreateOpenConversation, appendMessage } from "@/services/supabase/conversationService";
 import { gerarRespostaAssistente, type GerarRespostaAssistenteParams, type RespostaAssistente } from "@/ai/chat/gerarRespostaAssistente";
 import { getSubscription, isAccessAllowed } from "@/services/supabase/subscriptionService";
+import { getAppAddonState } from "@/services/supabase/appAddonService";
 import { AnthropicConfigError } from "@/lib/anthropic/client";
 import { isUniqueViolation } from "@/lib/supabase/errors";
 import { findPendingChecklistDispatchByPhone, recordChecklistResponse } from "@/services/supabase/checklistDispatchService";
@@ -29,7 +30,7 @@ import { processarMensagemDeGrupo } from "@/services/freight/groupMessageIntake"
 import { processGroupFuel } from "@/services/fuel/groupFuelIntake";
 import { processOperationalObservation } from "@/services/whatsapp/groupObservationIntake";
 import { resolverIntencaoComercialLanding, mensagemConfirmacaoOferta, MENSAGEM_INTERESSE_EMPRESAS } from "@/lib/mercadopago/landingIntent";
-import { mensagemOpcoesContratacao } from "@/lib/mercadopago/whatsappCheckout";
+import { mensagemOpcoesContratacao, mensagemOfertaIndividualDireta, mensagemPixAssistidoFallback, pareceFalhaDeCheckout } from "@/lib/mercadopago/whatsappCheckout";
 import { buildCheckoutLinkUrl } from "@/services/whatsapp/checkoutLinkToken";
 import { isOfertaPlano, type OfertaPlano } from "@/lib/mercadopago/catalog";
 import { captureError, logEvent } from "@/lib/observability/logger";
@@ -171,13 +172,11 @@ const BOTOES_PLANO: Array<{ id: string; label: string; oferta: OfertaPlano }> = 
   { id: "demo_plano_pro", label: "Pro", oferta: "PRO_MENSAL" },
 ];
 
-function buildBotoesPlano(): OnboardingReply {
-  return {
-    kind: "buttons",
-    text: "Qual plano combina mais com sua operação?",
-    options: BOTOES_PLANO.map((b) => ({ id: b.id, label: b.label })),
-  };
-}
+// buildBotoesPlano() removido (12/2026): o atalho "Assinar o Frota IA" não
+// pergunta mais "qual plano" — vai direto pro Individual mensal (ver bloco
+// CTA_DEMO_VER_PLANOS mais abaixo). BOTOES_PLANO continua existindo só pra
+// reconhecer o toque num botão de uma mensagem antiga já entregue ao
+// cliente antes desta mudança.
 
 /**
  * Chama a IA e envia a resposta, com o mesmo tratamento de erro do fluxo
@@ -500,6 +499,17 @@ export async function POST(request: Request) {
       await updateOnboardingSession(admin,userId,{collectedData:{...collectedDataAtual,demoTrack}});
       if((botaoTocado ?? entradaOnboarding)==="demo_doc_escolher"){await sendWhatsappText(phoneE164,demoAction.text);return NextResponse.json({ok:true});}
     }
+    // Ajuste de UX (12/2026, pós-teste real): se já mandamos o checkout do
+    // Mercado Pago pra este cliente (ver bloco "Assinar o Frota IA" abaixo)
+    // e ele relata que não conseguiu pagar, só ENTÃO oferece o Pix com
+    // atendimento do Rafael — nunca como primeira opção, nunca sozinho.
+    const planoCheckoutOfertado = collectedDataAtual.checkoutMpOfertadoPlano;
+    if (typeof planoCheckoutOfertado === "string" && isOfertaPlano(planoCheckoutOfertado) && pareceFalhaDeCheckout(textoDireto)) {
+      await sendWhatsappText(phoneE164, mensagemPixAssistidoFallback(planoCheckoutOfertado as "INDIVIDUAL_MENSAL" | "INDIVIDUAL_ANUAL_PIX" | "INDIVIDUAL_ANUAL_PARCELADO")).catch((err) => logZapiSendFailure(err, phoneE164, "demo_pix_assistido_fallback"));
+      await updateOnboardingSession(admin, userId, { collectedData: { ...collectedDataAtual, checkoutMpOfertadoPlano: null } });
+      return NextResponse.json({ ok: true });
+    }
+
     const ofertaEscolhida = BOTOES_PLANO.find(b => b.id === botaoTocado)?.oferta
       ?? resolverIntencaoComercialLanding(textoDireto);
 
@@ -524,9 +534,28 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: true });
     }
 
+    // "Assinar o Frota IA" (12/2026, ajuste de UX pós-teste real): pula a
+    // pergunta "qual plano combina mais" e vai direto pro Individual
+    // mensal — único plano de autoatendimento vendido neste atalho; quem
+    // tem mais de 1 veículo (Essencial/Pro) chega por um link próprio da
+    // landing (resolverIntencaoComercialLanding), não por este botão.
     if (botaoTocado === CTA_DEMO_VER_PLANOS || (textoDireto && PARECE_QUERER_ASSINAR.test(textoDireto))) {
-      await enviarRespostaOnboarding(phoneE164, buildBotoesPlano()).catch((err) => logZapiSendFailure(err, phoneE164, "demo_botoes_plano"));
-      await updateOnboardingSession(admin, userId, { collectedData: { ...collectedDataAtual, awaitingPlanChoice: true } });
+      const conversaOferta = await getOrCreateOpenConversation(admin, companyIdDemo, userId, channelId);
+      await appendMessage(admin, { conversation_id: conversaOferta.id, company_id: companyIdDemo, user_id: userId,
+        role: "user", direction: "inbound", content: textoDireto ?? botaoTocado ?? "Assinar o Frota IA", content_type: "text",
+        ...(body.messageId ? { external_message_id: body.messageId } : {})
+      }).catch(err => { if (!isUniqueViolation(err)) throw err; });
+      try {
+        const link = buildCheckoutLinkUrl(companyIdDemo, "INDIVIDUAL_MENSAL");
+        await sendWhatsappText(phoneE164, mensagemOfertaIndividualDireta(link));
+        await appendMessage(admin, { conversation_id: conversaOferta.id, company_id: companyIdDemo, user_id: userId,
+          role: "assistant", direction: "outbound", content: "Oferta Individual mensal enviada direto (atalho Assinar o Frota IA).\nLink de contratação enviado (token omitido).", content_type: "text" });
+        await updateOnboardingSession(admin, userId, { collectedData: { ...collectedDataAtual, awaitingPlanChoice: false, checkoutMpOfertadoPlano: "INDIVIDUAL_MENSAL" } });
+      } catch (err) {
+        logZapiSendFailure(err, phoneE164, "demo_checkout_link_direto");
+        await sendWhatsappText(phoneE164, "Não consegui enviar seu link de pagamento agora. Responda \"quero assinar\" para tentar novamente.").catch(e => logZapiSendFailure(e, phoneE164, "checkout_fallback_direto"));
+        return NextResponse.json({ error: "Falha temporária no envio do checkout." }, { status: 503 });
+      }
       return NextResponse.json({ ok: true });
     }
 
@@ -673,8 +702,17 @@ export async function POST(request: Request) {
         // agora, com empresa criada, dá pra gerar o link de verdade. Preço e
         // entitlement continuam vindo só do catálogo (buildCheckoutLinkUrl só
         // carrega companyId + a chave do plano, nunca um valor).
+        //
+        // Achado real (teste de ponta a ponta, 12/2026): com a inversão do
+        // funil (pagamento ANTES do cadastro de 11+1 perguntas), quando este
+        // bloco roda a empresa já pode estar paga de verdade —
+        // `ofertaPretendida` é setado na demo, ANTES do pagamento, e nunca é
+        // limpo depois. Sem checar o acesso real, o cliente recebia um link
+        // de checkout novo pro mesmo plano que já tinha acabado de pagar.
+        // Corrigido: só oferece o checkout se a assinatura NÃO estiver ativa.
         const ofertaPretendida = collectedDataAtual.ofertaPretendida;
-        if (empresaFinalizada && typeof ofertaPretendida === "string" && isOfertaPlano(ofertaPretendida)) {
+        const assinaturaPosCadastro = empresaFinalizada ? await getSubscription(admin, empresaFinalizada.id) : null;
+        if (empresaFinalizada && typeof ofertaPretendida === "string" && isOfertaPlano(ofertaPretendida) && !isAccessAllowed(assinaturaPosCadastro)) {
           const link = buildCheckoutLinkUrl(empresaFinalizada.id, ofertaPretendida);
           await sendWhatsappText(phoneE164, mensagemOpcoesContratacao(ofertaPretendida, link)).catch((err) => logZapiSendFailure(err, phoneE164, "onboarding_link_checkout_landing"));
         }
@@ -692,7 +730,7 @@ export async function POST(request: Request) {
         // onboarding se falhar.
         if (empresaFinalizada) {
           try {
-            const assinaturaNova = await getSubscription(admin, empresaFinalizada.id);
+            const assinaturaNova = assinaturaPosCadastro ?? (await getSubscription(admin, empresaFinalizada.id));
             const guideState = await getGuideState(admin, empresaFinalizada.id, "v1");
             if (!guideState.offeredAt && isAccessAllowed(assinaturaNova)) {
               await enviarRespostaOnboarding(phoneE164, buildGuideOfferV1()).catch((err) => logZapiSendFailure(err, phoneE164, "guia_v1_oferta_pos_cadastro"));
@@ -833,7 +871,13 @@ export async function POST(request: Request) {
       content_type: "text",
       ...inboundBase,
     });
-    await sendWhatsappText(phoneE164, ajudaConversacionalV1()).catch((err) => logZapiSendFailure(err, phoneE164, "funcionalidades_texto_completo"));
+    // Achado real (teste de ponta a ponta, 12/2026): este intercept rodava
+    // ANTES de qualquer leitura de assinatura/adicional — ajudaConversacionalV1()
+    // sem argumento sempre caía no texto do adicional pago, mesmo pra quem
+    // já tinha o app incluso pela oferta única. getAppAddonState já resolve
+    // enterprise/preserved/oferta única sozinho, sem custo de IA.
+    const appStateFuncionalidades = await getAppAddonState(companyId).catch(() => null);
+    await sendWhatsappText(phoneE164, ajudaConversacionalV1(appStateFuncionalidades?.allowed ?? false)).catch((err) => logZapiSendFailure(err, phoneE164, "funcionalidades_texto_completo"));
     return NextResponse.json({ ok: true });
   }
 

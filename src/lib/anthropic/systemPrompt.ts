@@ -124,7 +124,7 @@ export function construirSystemPrompt(customer: CustomerContext, vehicle: Vehicl
     `Data e hora atual: ${dataHoraAtual} (fuso ${timezone}).`,
     "",
     "O que o Frota IA faz (referência completa — use quando o cliente pedir um resumo das funções):",
-    experienciaWhatsappV1 ? ajudaConversacionalV1() : construirTextoAjudaCompleto(appJaIncluido),
+    experienciaWhatsappV1 ? ajudaConversacionalV1(appJaIncluido) : construirTextoAjudaCompleto(appJaIncluido),
   ];
 
   if (customer.profile?.full_name) linhas.push(`Nome da pessoa/motorista: ${customer.profile.full_name}. Não confundir com o nome do veículo ou da empresa.`);
