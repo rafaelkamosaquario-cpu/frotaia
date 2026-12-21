@@ -17,7 +17,13 @@ import type { DefinicaoParametroFerramenta } from "@/ai/tools";
 // (ex.: a foto da nota fiscal), sempre injetada por gerarRespostaAssistente.ts
 // — o modelo nunca sabe o id real da mensagem, só que "esta rodada" pode ter
 // uma origem (ver registrar_despesa).
-export const CAMPOS_DE_CONTEXTO_RESERVADOS = new Set(["userId", "companyId", "conversationId", "sourceMessageId"]);
+// "__somenteValidar" (revisão "gestor operacional", 12/2026): usado só
+// internamente pelo gate de confirmação operacional
+// (operationalConfirmationGate.ts) pra rodar a validação de uma ferramenta
+// de escrita sem gravar nada — nunca deve vir do modelo (removido de
+// qualquer entrada antes de injetar os campos de contexto, mesmo princípio
+// dos demais campos reservados abaixo).
+export const CAMPOS_DE_CONTEXTO_RESERVADOS = new Set(["userId", "companyId", "conversationId", "sourceMessageId", "__somenteValidar"]);
 
 function parametroParaJsonSchema(parametro: DefinicaoParametroFerramenta): Record<string, unknown> {
   const base: Record<string, unknown> = { description: parametro.descricao };

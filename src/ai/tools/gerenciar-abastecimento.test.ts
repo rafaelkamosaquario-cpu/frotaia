@@ -132,3 +132,86 @@ describe("gerenciar_abastecimento — veiculoId malformado (não uuid)", () => {
     expect(updateFuelFillup).not.toHaveBeenCalled();
   });
 });
+
+/**
+ * `__somenteValidar` (revisão "gestor operacional", 12/2026) — usado pelo
+ * gate de confirmação operacional (operationalConfirmationGate.ts) pra
+ * validar uma chamada ANTES de criar uma pendência de confirmação, sem
+ * duplicar essas regras de validação fora da ferramenta. Nunca deve gravar
+ * nada real nem exigir `confirmacao` em EXCLUIR.
+ */
+describe("gerenciar_abastecimento — __somenteValidar (validação sem gravar)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    createAdminClient.mockReturnValue({});
+  });
+
+  it("CRIAR com dados completos e __somenteValidar: valida com sucesso mas NUNCA chama createFuelFillup/syncFuelExpense", async () => {
+    getVehicle.mockResolvedValue({ id: VEICULO_UUID, company_id: COMPANY_ID });
+    const { ferramentaGerenciarAbastecimento } = await import("./gerenciar-abastecimento");
+
+    const resultado = await ferramentaGerenciarAbastecimento.executar({
+      modo: "CRIAR", userId: USER_ID, companyId: COMPANY_ID,
+      veiculoId: VEICULO_UUID, data: "2026-12-20", litros: 300, valorTotal: 2100,
+      __somenteValidar: true,
+    });
+
+    expect(resultado.sucesso).toBe(true);
+    expect(createFuelFillup).not.toHaveBeenCalled();
+    expect(syncFuelExpense).not.toHaveBeenCalled();
+  });
+
+  it("CRIAR com litros faltando e __somenteValidar: continua falhando (validação é a mesma, só a gravação é pulada)", async () => {
+    const { ferramentaGerenciarAbastecimento } = await import("./gerenciar-abastecimento");
+
+    const resultado = await ferramentaGerenciarAbastecimento.executar({
+      modo: "CRIAR", userId: USER_ID, companyId: COMPANY_ID,
+      veiculoId: VEICULO_UUID, data: "2026-12-20", valorTotal: 2100,
+      __somenteValidar: true,
+    });
+
+    expect(resultado.sucesso).toBe(false);
+    expect(resultado.dadosFaltantes).toContain("litros");
+    expect(createFuelFillup).not.toHaveBeenCalled();
+  });
+
+  it("EXCLUIR com __somenteValidar: valida (abastecimento existe na empresa) sem exigir confirmacao e sem chamar deleteFuelFillup", async () => {
+    getFuelFillup.mockResolvedValue({ id: FILLUP_UUID, company_id: COMPANY_ID });
+    const { ferramentaGerenciarAbastecimento } = await import("./gerenciar-abastecimento");
+
+    const resultado = await ferramentaGerenciarAbastecimento.executar({
+      modo: "EXCLUIR", userId: USER_ID, companyId: COMPANY_ID,
+      fillupId: FILLUP_UUID, __somenteValidar: true,
+    });
+
+    expect(resultado.sucesso).toBe(true);
+    expect(deleteFuelFillup).not.toHaveBeenCalled();
+  });
+
+  it("EXCLUIR de abastecimento inexistente/de outra empresa, mesmo com __somenteValidar: continua falhando", async () => {
+    getFuelFillup.mockResolvedValue(null);
+    const { ferramentaGerenciarAbastecimento } = await import("./gerenciar-abastecimento");
+
+    const resultado = await ferramentaGerenciarAbastecimento.executar({
+      modo: "EXCLUIR", userId: USER_ID, companyId: COMPANY_ID,
+      fillupId: FILLUP_UUID, __somenteValidar: true,
+    });
+
+    expect(resultado.sucesso).toBe(false);
+    expect(deleteFuelFillup).not.toHaveBeenCalled();
+  });
+
+  it("ATUALIZAR com __somenteValidar: valida sem chamar updateFuelFillup/syncFuelExpense", async () => {
+    getFuelFillup.mockResolvedValue({ id: FILLUP_UUID, company_id: COMPANY_ID });
+    const { ferramentaGerenciarAbastecimento } = await import("./gerenciar-abastecimento");
+
+    const resultado = await ferramentaGerenciarAbastecimento.executar({
+      modo: "ATUALIZAR", userId: USER_ID, companyId: COMPANY_ID,
+      fillupId: FILLUP_UUID, litros: 280, __somenteValidar: true,
+    });
+
+    expect(resultado.sucesso).toBe(true);
+    expect(updateFuelFillup).not.toHaveBeenCalled();
+    expect(syncFuelExpense).not.toHaveBeenCalled();
+  });
+});

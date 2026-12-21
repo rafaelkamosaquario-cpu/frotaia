@@ -369,6 +369,44 @@ describe("Guia de Primeiros Passos V1 — dispatch no webhook do WhatsApp (08/20
 
     expect(resposta.status).toBe(200);
   });
+
+  /**
+   * `planoIndividual` (revisão "gestor operacional", 12/2026) — reaproveita
+   * o mesmo par (company.fleet_panel_enabled OR
+   * isFleetPanelAccessAllowed(subscription)) já usado em
+   * appAddonService.ts/fleetPanelAccess.ts pra decidir "enterprise"
+   * (Essencial/Pro). Individual é o oposto disso. Testado aqui (onboarding
+   * já "completed") porque é o ramo de conversa operacional normal.
+   */
+  describe("planoIndividual repassado pra gerarRespostaAssistente (trava de confirmação operacional)", () => {
+    beforeEach(() => {
+      // `getGuideState` não é redefinido pelo beforeEach externo deste
+      // describe (só limpo por vi.clearAllMocks, que NÃO reseta
+      // mockResolvedValue/mockRejectedValue configurados por um teste
+      // anterior) — fixa aqui um estado neutro pra estes 3 testes não
+      // dependerem da ordem de execução dos demais testes do arquivo.
+      getGuideState.mockResolvedValue({ status: "not_started", step: null, offeredAt: null });
+    });
+
+    it("empresa sem painel de gestão (Individual): planoIndividual=true", async () => {
+      getSubscription.mockResolvedValue({ status: "ATIVA", valido_ate: null, fleet_panel_included: false });
+      await chamarWebhook(mensagemTexto("abasteci 300 litros por R$2100 hoje"))();
+      expect(gerarRespostaAssistente).toHaveBeenCalledWith(expect.objectContaining({ planoIndividual: true }));
+    });
+
+    it("empresa com company.fleet_panel_enabled=true (Essencial/Pro): planoIndividual=false", async () => {
+      loadCustomerContext.mockResolvedValue({ company: { id: EMPRESA, fleet_panel_enabled: true }, memories: [], role: "owner", preferences: {}, activeRadars: [] });
+      getSubscription.mockResolvedValue({ status: "ATIVA", valido_ate: null, fleet_panel_included: false });
+      await chamarWebhook(mensagemTexto("abasteci 300 litros por R$2100 hoje"))();
+      expect(gerarRespostaAssistente).toHaveBeenCalledWith(expect.objectContaining({ planoIndividual: false }));
+    });
+
+    it("empresa com fleet_panel_included na assinatura (Essencial/Pro via Mercado Pago): planoIndividual=false", async () => {
+      getSubscription.mockResolvedValue({ status: "ATIVA", valido_ate: null, fleet_panel_included: true });
+      await chamarWebhook(mensagemTexto("abasteci 300 litros por R$2100 hoje"))();
+      expect(gerarRespostaAssistente).toHaveBeenCalledWith(expect.objectContaining({ planoIndividual: false }));
+    });
+  });
 });
 
 describe("Guia V1 — oferta automática exige isAccessAllowed (validação 08/2026)", () => {

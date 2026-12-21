@@ -69,6 +69,19 @@ export interface GerenciarAbastecimentoEntrada {
 
   /** EXCLUIR: só true depois que o cliente confirmar explicitamente qual abastecimento excluir. */
   confirmacao?: boolean;
+  /**
+   * Uso interno do backend (revisão "gestor operacional", 12/2026) — NUNCA
+   * exposto no schema enviado ao modelo (não entra em PARAMETROS) e sempre
+   * removido de qualquer entrada vinda do modelo (ver
+   * CAMPOS_DE_CONTEXTO_RESERVADOS em lib/anthropic/tools.ts). Quando true,
+   * roda toda a validação normal do modo (campos obrigatórios, formato,
+   * existência de veículo/motorista/fornecedor na empresa) mas nunca grava
+   * nada — permite ao gate de confirmação operacional
+   * (operationalConfirmationGate.ts) confirmar que os dados são válidos
+   * ANTES de criar uma pendência de confirmação, sem duplicar essas regras
+   * de validação fora da ferramenta.
+   */
+  __somenteValidar?: boolean;
 }
 
 export interface AbastecimentoResumo {
@@ -173,6 +186,10 @@ async function executar(entrada: GerenciarAbastecimentoEntrada): Promise<Gerenci
         if (!fornecedor || fornecedor.company_id !== companyId) {
           return respostaFalha(modo, ["Não encontrei esse fornecedor para esta empresa."], ["fornecedorId"]);
         }
+      }
+
+      if (entrada.__somenteValidar) {
+        return { sucesso: true, modo, alertas: [], premissas: [], dadosFaltantes: [], mensagemResumo: "Dados válidos para registrar o abastecimento, aguardando confirmação." };
       }
 
       const criado = await createFuelFillup(admin, companyId, userId, {
@@ -286,6 +303,10 @@ async function executar(entrada: GerenciarAbastecimentoEntrada): Promise<Gerenci
         }
       }
 
+      if (entrada.__somenteValidar) {
+        return { sucesso: true, modo, alertas: [], premissas: [], dadosFaltantes: [], mensagemResumo: "Dados válidos para atualizar o abastecimento, aguardando confirmação." };
+      }
+
       const atualizado = await updateFuelFillup(admin, entrada.fillupId, companyId, userId, {
         vehicleId: entrada.veiculoId,
         driverId: entrada.motoristaId,
@@ -321,6 +342,9 @@ async function executar(entrada: GerenciarAbastecimentoEntrada): Promise<Gerenci
     }
 
     // EXCLUIR
+    if (entrada.__somenteValidar) {
+      return { sucesso: true, modo, alertas: [], premissas: [], dadosFaltantes: [], mensagemResumo: "Abastecimento identificado, aguardando confirmação para excluir." };
+    }
     if (!entrada.confirmacao) {
       return respostaFalha(modo, ["Antes de excluir, confirme com o cliente qual abastecimento exatamente e só então chame de novo com confirmacao:true."], ["confirmacao"]);
     }

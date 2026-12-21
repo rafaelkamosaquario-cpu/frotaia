@@ -21,7 +21,7 @@ import { askDemoChoice, resolverEscolhaDemo, ehAtalhoDemo, demoEntregouValor, TR
 import { loadCustomerContext, loadVehicleContext } from "@/ai/context/customerContext";
 import { getOrCreateOpenConversation, appendMessage } from "@/services/supabase/conversationService";
 import { gerarRespostaAssistente, type GerarRespostaAssistenteParams, type RespostaAssistente } from "@/ai/chat/gerarRespostaAssistente";
-import { getSubscription, isAccessAllowed } from "@/services/supabase/subscriptionService";
+import { getSubscription, isAccessAllowed, isFleetPanelAccessAllowed } from "@/services/supabase/subscriptionService";
 import { getAppAddonState } from "@/services/supabase/appAddonService";
 import { AnthropicConfigError } from "@/lib/anthropic/client";
 import { isUniqueViolation } from "@/lib/supabase/errors";
@@ -1130,6 +1130,12 @@ export async function POST(request: Request) {
   // cobrar por conversa que o cliente não pode mais usar) — o
   // gerenciar_assinatura real acontece no fluxo normal logo abaixo.
   const assinatura = await getSubscription(admin, companyId);
+  // Revisão "gestor operacional" (12/2026) — mesmo par (fleet_panel_enabled
+  // OR isFleetPanelAccessAllowed) já usado em appAddonService.ts/
+  // fleetPanelAccess.ts pra decidir "enterprise" (Essencial/Pro). Individual
+  // é exatamente o oposto disso — nunca um heurística nova, reaproveita a
+  // mesma definição de "tem direito ao Painel de Gestão" já estabelecida.
+  const planoIndividual = !customerContext.company.fleet_panel_enabled && !isFleetPanelAccessAllowed(assinatura);
   if (!isAccessAllowed(assinatura)) {
     const pareceQuererAssinar = PARECE_QUERER_ASSINAR.test(mensagemUsuario);
     if (!pareceQuererAssinar) {
@@ -1154,6 +1160,7 @@ export async function POST(request: Request) {
       experienciaWhatsappV1: true,
       inboundMessageExtra: inboundExtra,
       operationalAccessAllowed: isAccessAllowed(assinatura),
+      planoIndividual,
     });
 
     await sendWhatsappText(phoneE164, resposta.message.content);

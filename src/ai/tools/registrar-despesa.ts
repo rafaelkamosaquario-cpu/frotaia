@@ -66,6 +66,15 @@ export interface RegistrarDespesaEntrada {
   despesaId?: string;
   /** Obrigatório true em EXCLUIR — só depois que o cliente confirmar explicitamente, nunca excluir por decisão própria da IA. */
   confirmacao?: boolean;
+  /**
+   * Uso interno do backend (revisão "gestor operacional", 12/2026) — NUNCA
+   * exposto no schema enviado ao modelo (não entra em PARAMETROS) e sempre
+   * removido de qualquer entrada vinda do modelo (ver
+   * CAMPOS_DE_CONTEXTO_RESERVADOS em lib/anthropic/tools.ts). Quando true,
+   * roda toda a validação normal do modo mas nunca grava nada — ver mesmo
+   * campo em gerenciar-abastecimento.ts.
+   */
+  __somenteValidar?: boolean;
 }
 
 export interface DespesaResumo {
@@ -132,6 +141,10 @@ async function executar(entrada: RegistrarDespesaEntrada): Promise<RegistrarDesp
         }
         if (!DATA_REGEX.test(entrada.data!)) {
           return respostaFalha(modo, ['A data da despesa precisa estar em "YYYY-MM-DD" (ex.: 2026-07-31) — nunca uma expressão relativa.']);
+        }
+
+        if (entrada.__somenteValidar) {
+          return { sucesso: true, modo, alertas: [], premissas: [], dadosFaltantes: [], mensagemResumo: "Dados válidos para registrar a despesa, aguardando confirmação." };
         }
 
         const criada = await recordExpense(admin, {
@@ -207,6 +220,10 @@ async function executar(entrada: RegistrarDespesaEntrada): Promise<RegistrarDesp
           return respostaFalha(modo, ['A data da despesa precisa estar em "YYYY-MM-DD" (ex.: 2026-07-31) — nunca uma expressão relativa.']);
         }
 
+        if (entrada.__somenteValidar) {
+          return { sucesso: true, modo, alertas: [], premissas: [], dadosFaltantes: [], mensagemResumo: "Dados válidos para atualizar a despesa, aguardando confirmação." };
+        }
+
         const atualizada = await updateExpense(admin, entrada.despesaId, companyId, {
           vehicleId: entrada.vehicleId,
           expenseType: entrada.tipo,
@@ -230,6 +247,9 @@ async function executar(entrada: RegistrarDespesaEntrada): Promise<RegistrarDesp
       case "EXCLUIR": {
         if (!entrada.despesaId) {
           return respostaFalha(modo, ["Preciso saber exatamente qual despesa (despesaId) — use CONSULTAR antes se houver dúvida sobre qual é."], ["despesaId"]);
+        }
+        if (entrada.__somenteValidar) {
+          return { sucesso: true, modo, alertas: [], premissas: [], dadosFaltantes: [], mensagemResumo: "Despesa identificada, aguardando confirmação para excluir." };
         }
         if (!entrada.confirmacao) {
           return respostaFalha(modo, ["Antes de excluir, confirme com o cliente qual despesa exatamente e só então chame de novo com confirmacao:true."], ["confirmacao"]);

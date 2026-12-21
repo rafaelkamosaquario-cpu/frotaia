@@ -53,6 +53,16 @@ export interface GerenciarManutencaoEntrada {
   intervaloKm?: number;
   /** Custo da manutenção em reais — só relevante ao concluir (CONCLUIR, ou CRIAR/ATUALIZAR quando status já é concluido). Vira/atualiza a despesa vinculada, nunca duplica. */
   custo?: number;
+  /**
+   * Uso interno do backend (revisão "gestor operacional", 12/2026) — NUNCA
+   * exposto no schema enviado ao modelo (não entra em PARAMETROS) e sempre
+   * removido de qualquer entrada vinda do modelo (ver
+   * CAMPOS_DE_CONTEXTO_RESERVADOS em lib/anthropic/tools.ts). Quando true,
+   * roda toda a validação normal do modo (campos obrigatórios, existência
+   * de veículo/manutenção na empresa) mas nunca grava nada — ver mesmo
+   * campo em gerenciar-abastecimento.ts.
+   */
+  __somenteValidar?: boolean;
 }
 
 export interface ManutencaoResumo {
@@ -122,6 +132,10 @@ async function executar(entrada: GerenciarManutencaoEntrada): Promise<GerenciarM
         return respostaFalha(modo, ["Não encontrei esse veículo para esta empresa — use LISTAR de veículos antes se houver dúvida sobre qual é."], ["veiculoId"]);
       }
 
+      if (entrada.__somenteValidar) {
+        return { sucesso: true, modo, alertas: [], premissas: [], dadosFaltantes: [], mensagemResumo: "Dados válidos para agendar a manutenção, aguardando confirmação." };
+      }
+
       const criada = await createMaintenanceSchedule(admin, companyId, {
         vehicleId: entrada.veiculoId,
         type: entrada.tipo,
@@ -184,6 +198,10 @@ async function executar(entrada: GerenciarManutencaoEntrada): Promise<GerenciarM
     }
 
     if (modo === "ATUALIZAR") {
+      if (entrada.__somenteValidar) {
+        return { sucesso: true, modo, alertas: [], premissas: [], dadosFaltantes: [], mensagemResumo: "Dados válidos para atualizar a manutenção, aguardando confirmação." };
+      }
+
       const atualizada = await updateMaintenanceSchedule(admin, entrada.scheduleId, companyId, {
         vehicleId: entrada.veiculoId,
         type: entrada.tipo,
@@ -221,6 +239,10 @@ async function executar(entrada: GerenciarManutencaoEntrada): Promise<GerenciarM
     }
 
     if (modo === "CANCELAR") {
+      if (entrada.__somenteValidar) {
+        return { sucesso: true, modo, alertas: [], premissas: [], dadosFaltantes: [], mensagemResumo: "Manutenção identificada, aguardando confirmação para cancelar." };
+      }
+
       const cancelada = await updateMaintenanceSchedule(admin, entrada.scheduleId, companyId, { status: "cancelado" });
       await syncMaintenanceAlert(admin, companyId, userId, cancelada);
       return {
@@ -235,6 +257,10 @@ async function executar(entrada: GerenciarManutencaoEntrada): Promise<GerenciarM
     }
 
     // CONCLUIR — aceita km/data de execução e custo (nunca inventa nenhum dos três se o cliente não informou).
+    if (entrada.__somenteValidar) {
+      return { sucesso: true, modo, alertas: [], premissas: [], dadosFaltantes: [], mensagemResumo: "Dados válidos para concluir a manutenção, aguardando confirmação." };
+    }
+
     const concluida = await updateMaintenanceSchedule(admin, entrada.scheduleId, companyId, {
       status: "concluido",
       dueDate: entrada.dataPrevista,

@@ -62,6 +62,15 @@ export interface GerenciarPneuVeiculoEntrada {
   novoStatus?: VehicleTireStatusEnum;
   dataRemocao?: string;
   motivoRemocao?: string;
+  /**
+   * Uso interno do backend (revisão "gestor operacional", 12/2026) — NUNCA
+   * exposto no schema enviado ao modelo (não entra em PARAMETROS) e sempre
+   * removido de qualquer entrada vinda do modelo (ver
+   * CAMPOS_DE_CONTEXTO_RESERVADOS em lib/anthropic/tools.ts). Quando true,
+   * roda toda a validação normal do modo mas nunca grava nada — ver mesmo
+   * campo em gerenciar-abastecimento.ts.
+   */
+  __somenteValidar?: boolean;
 }
 
 export interface PneuResumo {
@@ -148,6 +157,10 @@ async function executar(entrada: GerenciarPneuVeiculoEntrada): Promise<Gerenciar
         }
       }
 
+      if (entrada.__somenteValidar) {
+        return { sucesso: true, modo, alertas: [], premissas: [], dadosFaltantes: [], mensagemResumo: "Dados válidos para registrar o pneu, aguardando confirmação." };
+      }
+
       const criado = await createVehicleTire(admin, companyId, userId, {
         vehicleId: entrada.veiculoId,
         tireProfileId: entrada.perfilPneuId,
@@ -203,6 +216,10 @@ async function executar(entrada: GerenciarPneuVeiculoEntrada): Promise<Gerenciar
         return respostaFalha(modo, ["Preciso do km atual do veículo para atualizar a leitura do pneu."], ["kmAtual"]);
       }
 
+      if (entrada.__somenteValidar) {
+        return { sucesso: true, modo, alertas: [], premissas: [], dadosFaltantes: [], mensagemResumo: "Dados válidos para atualizar o km do pneu, aguardando confirmação." };
+      }
+
       const atualizado = await updateVehicleTire(admin, entrada.tireId, companyId, userId, { lastCheckedKm: entrada.kmAtual });
       await syncTireAlert(admin, companyId, userId, atualizado);
 
@@ -225,6 +242,10 @@ async function executar(entrada: GerenciarPneuVeiculoEntrada): Promise<Gerenciar
     // DESMONTAR
     if (entrada.novoStatus === "montado") {
       return respostaFalha(modo, ["DESMONTAR não pode deixar o pneu como 'montado' — use CRIAR/ATUALIZAR_KM pra montar em outro veículo."], ["novoStatus"]);
+    }
+
+    if (entrada.__somenteValidar) {
+      return { sucesso: true, modo, alertas: [], premissas: [], dadosFaltantes: [], mensagemResumo: "Pneu identificado, aguardando confirmação para desmontar." };
     }
 
     const desmontado = await updateVehicleTire(admin, entrada.tireId, companyId, userId, {
