@@ -48,7 +48,8 @@ export async function tireSheetPdf(s:TireSheetData){
  const box=(x:number,top:number,w:number,h:number,c:string)=>page.drawRectangle({x,y:top-h,width:w,height:h,color:col(c)});
  const text=(v:string,x:number,top:number,size=10,b=false,color=ink)=>page.drawText(clean(v),{x,y:top-size,size,font:b?bold:font,color});
  function wrap(v:string,x:number,top:number,w:number,size=10,b=false,color=ink){let line='',yy=top;const f=b?bold:font;for(const char of clean(v)){if(char==='\n'||f.widthOfTextAtSize(line+char,size)>w){text(line,x,yy,size,b,color);yy-=size*1.35;line='';if(char==='\n')continue;}line+=char;}if(line){text(line,x,yy,size,b,color);yy-=size*1.35;}return yy;}
- function header(){box(0,842,596,76,'142D43');text('RODOCORE',28,820,24,true,col('FFFFFF'));text('CONSULTORIA · ACOMPANHAMENTO DE PNEUS',28,784,9,false,col('D7E6EE'));y=wrap('Empresa / Autônomo: '+s.name,28,747,539,15,true)-8;y=wrap(`Placa: ${s.plate}     Marca / Modelo: ${s.vehicle}`,28,y,539,10,true)-5;y=wrap('Segmento: '+(s.segment||'Não informado'),28,y,539,9,false,muted)-12;}
+ const wordmark=await doc.embedPng(await sharp(await readFile(path.join(process.cwd(),'public/brand/rodocore/wordmark-dark.svg'))).resize({width:700}).png().toBuffer());
+ function header(){box(0,842,596,76,'142D43');page.drawImage(wordmark,{x:28,y:802.5,width:138,height:27});text('CONSULTORIA · ACOMPANHAMENTO DE PNEUS',28,784,9,false,col('D7E6EE'));y=wrap('Empresa / Autônomo: '+s.name,28,747,539,15,true)-8;y=wrap(`Placa: ${s.plate}     Marca / Modelo: ${s.vehicle}`,28,y,539,10,true)-5;y=wrap('Segmento: '+(s.segment||'Não informado'),28,y,539,9,false,muted)-12;}
  function next(){page=doc.addPage([595.28,841.89]);header();}
  function room(h:number){if(y-h<52)next();}
  header();

@@ -4,6 +4,7 @@ import { withSentryConfig } from "@sentry/nextjs";
 
 const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
+    "/api/frota/pneus/{cases,mapeamento}/pdf": ["./public/brand/rodocore/wordmark-dark.svg"],
     "/api/frota/pneus/cases/modelos": ["./private-assets/tire-mapping/*.pdf"],
   },
   turbopack: {

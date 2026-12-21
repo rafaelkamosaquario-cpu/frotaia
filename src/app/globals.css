@@ -443,3 +443,9 @@ body {
   .frota-panel.frota-refined > header > div:first-child { gap: .35rem; }
   .frota-panel.frota-refined > header > div:first-child .text-base { font-size: .8125rem; }
 }
+
+/* RodoCore: assinatura sem fundo */
+.rc-word {display:inline-block; vertical-align:middle; width:100px; height:auto;}
+.dark .rc-symbol {content:url("/brand/rodocore/symbol-dark.svg");}
+.dark .rc-word {content:url("/brand/rodocore/wordmark-dark.svg");}
+@media(max-width:600px){.rc-word{width:84px;}}

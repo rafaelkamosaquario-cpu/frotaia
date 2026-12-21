@@ -25,8 +25,8 @@ export function RodoCoreAppIdentity(){
    restore.push(()=>{if(existing)tag.content=previous;else tag.remove();});
   }
   links("manifest","/rodocore.webmanifest");
-  links("icon","/brand/rodocore/r-48-v1.png","48x48");
-  links("apple-touch-icon","/brand/rodocore/r-180-v1.png","180x180");
+  links("icon","/brand/rodocore/r-48-v2.png","48x48");
+  links("apple-touch-icon","/brand/rodocore/r-180-v2.png","180x180");
   meta("apple-mobile-web-app-title","RodoCore");
   meta("application-name","RodoCore");
   return()=>restore.reverse().forEach(fn=>fn());

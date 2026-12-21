@@ -21,7 +21,7 @@ export function VehicleMap({vehicle,tires,onPosition,onOccupied}:{vehicle:Vehicl
  };
  return <div className="mx-auto max-w-5xl overflow-x-auto rounded-xl border border-slate-300 bg-white text-[#153047] print:overflow-visible">
  <div className="min-w-[620px] print:min-w-0">
- <header className="flex justify-between gap-4 bg-[#132e42] px-5 py-4 text-white"><div><strong className="text-xl">RODOCORE</strong><p className="text-xs">CONSULTORIA | MAPEAMENTO DE PNEUS</p></div><div><strong className="text-xl text-[#53c8e8]">FROTA IA</strong><p className="text-xs">PAINEL WEB</p></div></header>
+ <header className="flex justify-between gap-4 bg-[#132e42] px-5 py-4 text-white"><div><strong className="text-xl"><img src="/brand/rodocore/wordmark-dark.svg" alt="RodoCore" style={{height:"1.04em",width:"auto"}}/></strong><p className="text-xs">CONSULTORIA | MAPEAMENTO DE PNEUS</p></div><div><strong className="text-xl text-[#53c8e8]">FROTA IA</strong><p className="text-xs">PAINEL WEB</p></div></header>
  <div className="p-4"><h3 className="font-bold">{vehicle.plate} · {vehicle.model||config.label}</h3><p className="text-xs">{config.label} · {config.axes.length} eixos</p><p className="my-4 text-center text-xs font-bold text-[#0087b5]">FRENTE DO VEÍCULO ↑</p>
  <div className="relative" style={{minHeight:diagramHeight}}>
  <ConfiguredVehicle config={config} height={diagramHeight} axisY={axisY}/>
