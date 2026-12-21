@@ -48,6 +48,15 @@ export interface RegistrarReceitaEntrada {
   receitaId?: string;
   /** Obrigatório true em EXCLUIR — só depois que o cliente confirmar explicitamente, nunca excluir por decisão própria da IA. */
   confirmacao?: boolean;
+  /**
+   * Uso interno do backend (revisão "gestor operacional", 12/2026) — NUNCA
+   * exposto no schema enviado ao modelo (não entra em PARAMETROS) e sempre
+   * removido de qualquer entrada vinda do modelo (ver
+   * CAMPOS_DE_CONTEXTO_RESERVADOS em lib/anthropic/tools.ts). Quando true,
+   * roda toda a validação normal do modo mas nunca grava nada — ver mesmo
+   * campo em gerenciar-abastecimento.ts.
+   */
+  __somenteValidar?: boolean;
 }
 
 export interface ReceitaResumo {
@@ -111,6 +120,10 @@ async function executar(entrada: RegistrarReceitaEntrada): Promise<RegistrarRece
           return respostaFalha(modo, ['A data da receita precisa estar em "YYYY-MM-DD" — nunca uma expressão relativa.']);
         }
 
+        if (entrada.__somenteValidar) {
+          return { sucesso: true, modo, alertas: [], premissas: [], dadosFaltantes: [], mensagemResumo: "Dados válidos para registrar a receita, aguardando confirmação." };
+        }
+
         const criada = await recordRevenue(admin, {
           companyId,
           userId,
@@ -171,6 +184,10 @@ async function executar(entrada: RegistrarReceitaEntrada): Promise<RegistrarRece
           return respostaFalha(modo, ['A data da receita precisa estar em "YYYY-MM-DD" — nunca uma expressão relativa.']);
         }
 
+        if (entrada.__somenteValidar) {
+          return { sucesso: true, modo, alertas: [], premissas: [], dadosFaltantes: [], mensagemResumo: "Dados válidos para atualizar a receita, aguardando confirmação." };
+        }
+
         const atualizada = await updateRevenue(admin, entrada.receitaId, companyId, {
           vehicleId: entrada.vehicleId,
           driverId: entrada.motoristaId,
@@ -193,6 +210,9 @@ async function executar(entrada: RegistrarReceitaEntrada): Promise<RegistrarRece
       case "EXCLUIR": {
         if (!entrada.receitaId) {
           return respostaFalha(modo, ["Preciso saber exatamente qual receita (receitaId) — use CONSULTAR antes se houver dúvida sobre qual é."], ["receitaId"]);
+        }
+        if (entrada.__somenteValidar) {
+          return { sucesso: true, modo, alertas: [], premissas: [], dadosFaltantes: [], mensagemResumo: "Receita identificada, aguardando confirmação para excluir." };
         }
         if (!entrada.confirmacao) {
           return respostaFalha(modo, ["Antes de excluir, confirme com o cliente qual receita exatamente e só então chame de novo com confirmacao:true."], ["confirmacao"]);

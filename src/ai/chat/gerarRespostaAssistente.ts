@@ -17,6 +17,7 @@ import {
 } from "@/lib/anthropic/tools";
 import { construirSystemPrompt } from "@/lib/anthropic/systemPrompt";
 import { saveToolExecution, type CustomerContext, type VehicleContext } from "@/ai/context/customerContext";
+import { resolverConfirmacaoOperacional, exigeConfirmacaoOperacional } from "@/services/supabase/operationalConfirmationGate";
 import { registrarUsoIA, type AiUsageChannel } from "@/services/supabase/aiUsageService";
 import { appendMessage, listMessages } from "@/services/supabase/conversationService";
 import { startAnalysisRun, completeAnalysisRun, failAnalysisRun } from "@/services/supabase/analysisHistoryService";
@@ -102,6 +103,19 @@ export interface GerarRespostaAssistenteParams {
   /** Experiência de conversa aplicada apenas ao canal WhatsApp, sem mudar o painel. */
   experienciaWhatsappV1?: boolean;
   /**
+   * Revisão "gestor operacional" (12/2026) — true quando a empresa NÃO tem
+   * direito ao Painel de Gestão (nem `company.fleet_panel_enabled` nem
+   * `isFleetPanelAccessAllowed(subscription)`, mesmo par usado em
+   * `appAddonService.ts`/`fleetPanelAccess.ts` pra decidir "enterprise").
+   * Junto com `experienciaWhatsappV1 && !modoDemo && operationalAccessAllowed`,
+   * define o ramo "conversa operacional do Individual no WhatsApp" — único
+   * escopo em que o bloco de prompt operacional (systemPrompt.ts) e a trava
+   * de confirmação de gravação (operationalConfirmationGate.ts) entram em
+   * ação. Ausente/false preserva 100% o comportamento anterior a esta
+   * revisão (app, painel, demo, Essencial/Pro).
+   */
+  planoIndividual?: boolean;
+  /**
    * Só usado pro log de uso de IA (ai_usage_log), pra distinguir "app" de
    * "painel" quando `experienciaWhatsappV1` é falso — nunca afeta
    * comportamento de produto. true = chamada veio com o COMPANY_HEADER
@@ -132,6 +146,16 @@ export interface RespostaAssistente {
 export async function gerarRespostaAssistente(params: GerarRespostaAssistenteParams): Promise<RespostaAssistente> {
   const { client, userId, companyId, conversation, customerContext, vehicleContext, mensagemUsuario } = params;
   const canalUsoIA: AiUsageChannel = params.experienciaWhatsappV1 ? "whatsapp" : params.origemPainelDeGestao ? "painel" : "app";
+  /**
+   * Condição única do ramo "conversa operacional do Individual no WhatsApp"
+   * (revisão "gestor operacional", 12/2026) — nunca demo, nunca sem acesso
+   * operacional válido, nunca fora do canal WhatsApp, nunca Essencial/Pro.
+   * Usada tanto pro bloco de prompt operacional (construirSystemPrompt)
+   * quanto pra trava de confirmação de gravação (abaixo, no loop de
+   * ferramentas) — um único ponto de verdade pra este escopo.
+   */
+  const conversaOperacionalIndividualWhatsapp =
+    !!params.experienciaWhatsappV1 && !params.modoDemo && params.operationalAccessAllowed === true && !!params.planoIndividual;
   // log_ai_usage revogou EXECUTE de authenticated (validado em branch de teste,
   // 29/11/2026) — gravação sempre pelo client admin, nunca pelo client de sessão.
   const clientUsoIA = params.clientAdminUsoIA ?? client;
@@ -192,7 +216,7 @@ export async function gerarRespostaAssistente(params: GerarRespostaAssistentePar
   });
 
   const anthropic = createAnthropicClient();
-  const system = construirSystemPrompt(customerContext, vehicleContext, new Date(), params.modoDemo, params.experienciaWhatsappV1, appState.allowed) + "\n\n" + runtimeAccessPrompt(!!params.modoDemo, params.operationalAccessAllowed) + appInstruction;
+  const system = construirSystemPrompt(customerContext, vehicleContext, new Date(), params.modoDemo, params.experienciaWhatsappV1, appState.allowed, conversaOperacionalIndividualWhatsapp) + "\n\n" + runtimeAccessPrompt(!!params.modoDemo, params.operationalAccessAllowed) + appInstruction;
   const todasFerramentas = construirFerramentasAnthropic().filter(f=>addonToolAllowed(f.name,appState,!!params.experienciaWhatsappV1));
   const ferramentasProprias = params.ferramentasPermitidas
     ? todasFerramentas.filter((f) => params.ferramentasPermitidas!.includes(f.name as FrotaIaToolName))
@@ -309,6 +333,98 @@ export async function gerarRespostaAssistente(params: GerarRespostaAssistentePar
         conversationId: conversation.id,
         sourceMessageId: mensagemEntradaSalva.id,
       };
+
+      /**
+       * Trava de confirmação de gravação operacional (revisão "gestor
+       * operacional", 12/2026) — só neste ramo (conversa operacional do
+       * Individual no WhatsApp) e só pras ferramentas/modos listados em
+       * FERRAMENTAS_COM_CONFIRMACAO_OPERACIONAL (hoje: gerenciar_abastecimento,
+       * registrar_despesa, registrar_receita). Fora deste ramo, ou para
+       * qualquer outra ferramenta, nada muda — segue direto pro
+       * saveToolExecution de sempre, abaixo.
+       *
+       * Passo 1 (validação sem gravar): chama a própria ferramenta com
+       * `__somenteValidar: true` — reaproveita 100% da validação que ela já
+       * faz (campos obrigatórios, formato, existência de veículo/motorista/
+       * fornecedor na empresa) sem duplicar essas regras aqui, e sem
+       * nenhuma escrita real. Se a validação falhar (ex.: falta a
+       * litragem), devolve o erro de sempre — nunca cria pendência de
+       * confirmação pra um pedido incompleto.
+       *
+       * Passo 2 (só se a validação passou): resolve a confirmação via
+       * resolve_operational_confirmation() (atômico, backend). EXECUTE =
+       * autorizado a gravar de verdade agora (segue o fluxo normal abaixo);
+       * qualquer outra decisão = devolve ao modelo um resultado "aguardando
+       * confirmação" com os dados que precisam ser confirmados, e NUNCA
+       * chama a gravação real.
+       */
+      if (conversaOperacionalIndividualWhatsapp && exigeConfirmacaoOperacional(bloco.name, inputDoModelo.modo)) {
+        const modoFerramenta = inputDoModelo.modo as string;
+        const dadosVisiveis: Record<string, unknown> = { ...entradaFinal };
+        delete dadosVisiveis.userId;
+        delete dadosVisiveis.companyId;
+        delete dadosVisiveis.conversationId;
+        delete dadosVisiveis.sourceMessageId;
+
+        let validacao: ResultadoFerramentaBase;
+        try {
+          validacao = (await ferramenta.executar({ ...entradaFinal, __somenteValidar: true } as never)) as ResultadoFerramentaBase;
+        } catch {
+          resultadosFerramentas.push({
+            type: "tool_result", tool_use_id: bloco.id,
+            content: "Não foi possível validar os dados agora. Tente novamente em instantes.", is_error: true,
+          });
+          continue;
+        }
+
+        if (!validacao.sucesso) {
+          resultadosFerramentas.push({
+            type: "tool_result", tool_use_id: bloco.id,
+            content: JSON.stringify(validacao),
+            is_error: true,
+          });
+          continue;
+        }
+
+        let decisaoConfirmacao: Awaited<ReturnType<typeof resolverConfirmacaoOperacional>>["decision"];
+        try {
+          const resolvido = await resolverConfirmacaoOperacional(client, {
+            companyId, userId, conversationId: conversation.id,
+            toolName: bloco.name as FrotaIaToolName, modo: modoFerramenta,
+            inputData: entradaFinal, messageId: mensagemEntradaSalva.id,
+          });
+          decisaoConfirmacao = resolvido.decision;
+        } catch {
+          resultadosFerramentas.push({
+            type: "tool_result", tool_use_id: bloco.id,
+            content: "Não foi possível verificar a confirmação de registro agora. Tente novamente em instantes.",
+            is_error: true,
+          });
+          continue;
+        }
+
+        if (decisaoConfirmacao !== "EXECUTE") {
+          const mensagemResumo = decisaoConfirmacao === "PENDING_EXISTING"
+            ? "Ainda aguardando a confirmação explícita do motorista nesta conversa. Apresente de novo o resumo do que será registrado e pergunte \"Posso registrar?\" — não chame esta ferramenta de novo até ele responder claramente nesta conversa."
+            : "Antes de gravar, apresente ao motorista um resumo curto exatamente com estes dados e pergunte \"Posso registrar?\". Só chame esta mesma ferramenta de novo, com os mesmos dados, depois que ele confirmar explicitamente nesta conversa. Se ele corrigir algum dado, chame de novo já com o dado corrigido.";
+          resultadosFerramentas.push({
+            type: "tool_result",
+            tool_use_id: bloco.id,
+            content: JSON.stringify({ sucesso: false, status: "aguardando_confirmacao", dadosParaConfirmar: dadosVisiveis, mensagemResumo }),
+            is_error: false,
+          });
+          continue;
+        }
+
+        // EXECUTE: confirmado por uma mensagem posterior do próprio motorista,
+        // com os mesmos dados mostrados — autorizado a gravar de verdade.
+        // Ferramentas que ainda checam `confirmacao`/`confirmadoPeloUsuario`
+        // internamente (ex. EXCLUIR) recebem a confirmação já concedida pelo
+        // backend, pra não pedir de novo uma flag que o modelo não precisa
+        // mais controlar.
+        (entradaFinal as Record<string, unknown>).confirmacao = true;
+        (entradaFinal as Record<string, unknown>).confirmadoPeloUsuario = true;
+      }
 
       const ehAnalise = FERRAMENTAS_DE_ANALISE.has(bloco.name);
       const analysisRunId = ehAnalise
