@@ -201,6 +201,26 @@ describe("gerenciar_abastecimento — __somenteValidar (validação sem gravar)"
     expect(deleteFuelFillup).not.toHaveBeenCalled();
   });
 
+  it("CRIAR detecta possível duplicata (registro real igual criado há pouco) e devolve o alerta, sem bloquear o registro", async () => {
+    getVehicle.mockResolvedValue({ id: VEICULO_UUID, company_id: COMPANY_ID });
+    const gte = vi.fn().mockResolvedValue({ count: 1, error: null });
+    const match = vi.fn().mockReturnValue({ gte });
+    const select = vi.fn().mockReturnValue({ match });
+    const from = vi.fn().mockReturnValue({ select });
+    createAdminClient.mockReturnValue({ from });
+
+    const { ferramentaGerenciarAbastecimento } = await import("./gerenciar-abastecimento");
+    const resultado = await ferramentaGerenciarAbastecimento.executar({
+      modo: "CRIAR", userId: USER_ID, companyId: COMPANY_ID,
+      veiculoId: VEICULO_UUID, data: "2026-12-20", litros: 300, valorTotal: 2100,
+      __somenteValidar: true,
+    });
+
+    expect(resultado.sucesso).toBe(true); // nunca bloqueia, só avisa
+    expect(resultado.alertas.some(a => a.toLowerCase().includes("parecido"))).toBe(true);
+    expect(from).toHaveBeenCalledWith("fuel_fillups");
+  });
+
   it("ATUALIZAR com __somenteValidar: valida sem chamar updateFuelFillup/syncFuelExpense", async () => {
     getFuelFillup.mockResolvedValue({ id: FILLUP_UUID, company_id: COMPANY_ID });
     const { ferramentaGerenciarAbastecimento } = await import("./gerenciar-abastecimento");

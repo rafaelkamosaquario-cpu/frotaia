@@ -13,6 +13,7 @@ import { getVehicle } from "@/services/supabase/vehicleService";
 import { getDriver } from "@/services/supabase/driverService";
 import { getVendor } from "@/services/supabase/vendorService";
 import type { FuelFillupRow, FuelTypeEnum } from "@/lib/supabase/tables";
+import { existeRegistroRecentePossivelmenteDuplicado, AVISO_POSSIVEL_DUPLICATA } from "./recentDuplicateCheck";
 
 /**
  * Ferramenta: gerenciar_abastecimento
@@ -188,8 +189,15 @@ async function executar(entrada: GerenciarAbastecimentoEntrada): Promise<Gerenci
         }
       }
 
+      const alertas: string[] = [];
+      if (await existeRegistroRecentePossivelmenteDuplicado(admin, "fuel_fillups", {
+        company_id: companyId, vehicle_id: entrada.veiculoId!, fillup_date: entrada.data!, liters: entrada.litros!, total_amount: entrada.valorTotal!,
+      })) {
+        alertas.push(AVISO_POSSIVEL_DUPLICATA);
+      }
+
       if (entrada.__somenteValidar) {
-        return { sucesso: true, modo, alertas: [], premissas: [], dadosFaltantes: [], mensagemResumo: "Dados válidos para registrar o abastecimento, aguardando confirmação." };
+        return { sucesso: true, modo, alertas, premissas: [], dadosFaltantes: [], mensagemResumo: alertas[0] ?? "Dados válidos para registrar o abastecimento, aguardando confirmação." };
       }
 
       const criado = await createFuelFillup(admin, companyId, userId, {
@@ -218,7 +226,7 @@ async function executar(entrada: GerenciarAbastecimentoEntrada): Promise<Gerenci
       return {
         sucesso: true,
         modo,
-        alertas: [],
+        alertas,
         premissas: [],
         dadosFaltantes: [],
         abastecimento: mapaAbastecimento(criado),

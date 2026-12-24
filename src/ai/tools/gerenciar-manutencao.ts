@@ -5,6 +5,7 @@ import { getVehicle } from "@/services/supabase/vehicleService";
 import { syncMaintenanceAlert } from "@/services/supabase/fleetAlertsService";
 import { syncMaintenanceExpense } from "@/services/supabase/expenseService";
 import type { MaintenanceScheduleRow, MaintenanceStatusEnum } from "@/lib/supabase/tables";
+import { existeRegistroRecentePossivelmenteDuplicado, AVISO_POSSIVEL_DUPLICATA } from "./recentDuplicateCheck";
 
 /**
  * Ferramenta: gerenciar_manutencao
@@ -132,8 +133,15 @@ async function executar(entrada: GerenciarManutencaoEntrada): Promise<GerenciarM
         return respostaFalha(modo, ["Não encontrei esse veículo para esta empresa — use LISTAR de veículos antes se houver dúvida sobre qual é."], ["veiculoId"]);
       }
 
+      const alertas: string[] = [];
+      if (await existeRegistroRecentePossivelmenteDuplicado(admin, "maintenance_schedules", {
+        company_id: companyId, vehicle_id: entrada.veiculoId, type: entrada.tipo, due_date: entrada.dataPrevista,
+      })) {
+        alertas.push(AVISO_POSSIVEL_DUPLICATA);
+      }
+
       if (entrada.__somenteValidar) {
-        return { sucesso: true, modo, alertas: [], premissas: [], dadosFaltantes: [], mensagemResumo: "Dados válidos para agendar a manutenção, aguardando confirmação." };
+        return { sucesso: true, modo, alertas, premissas: [], dadosFaltantes: [], mensagemResumo: alertas[0] ?? "Dados válidos para agendar a manutenção, aguardando confirmação." };
       }
 
       const criada = await createMaintenanceSchedule(admin, companyId, {
@@ -164,7 +172,7 @@ async function executar(entrada: GerenciarManutencaoEntrada): Promise<GerenciarM
       return {
         sucesso: true,
         modo,
-        alertas: [],
+        alertas,
         premissas: [],
         dadosFaltantes: [],
         manutencao: mapaManutencao(criada),

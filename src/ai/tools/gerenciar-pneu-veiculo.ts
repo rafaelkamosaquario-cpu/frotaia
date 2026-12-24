@@ -5,6 +5,7 @@ import { syncTireAlert } from "@/services/supabase/fleetAlertsService";
 import { getVehicle } from "@/services/supabase/vehicleService";
 import { getTireProfile } from "@/services/supabase/vehicleTireProfileService";
 import type { VehicleTireRow, VehicleTireStatusEnum } from "@/lib/supabase/tables";
+import { existeRegistroRecentePossivelmenteDuplicado, AVISO_POSSIVEL_DUPLICATA } from "./recentDuplicateCheck";
 
 /**
  * Ferramenta: gerenciar_pneu_veiculo
@@ -157,8 +158,18 @@ async function executar(entrada: GerenciarPneuVeiculoEntrada): Promise<Gerenciar
         }
       }
 
+      // Aviso de duplicata só faz sentido pra montagem num veículo (vaiMontar)
+      // — pneu novo pro estoque sem veículo pode legitimamente repetir marca/
+      // modelo (comprar vários iguais), não é um "evento" único como montar.
+      const alertas: string[] = [];
+      if (vaiMontar && await existeRegistroRecentePossivelmenteDuplicado(admin, "vehicle_tires", {
+        company_id: companyId, vehicle_id: entrada.veiculoId!, mounted_km: entrada.kmMontagem!,
+      })) {
+        alertas.push(AVISO_POSSIVEL_DUPLICATA);
+      }
+
       if (entrada.__somenteValidar) {
-        return { sucesso: true, modo, alertas: [], premissas: [], dadosFaltantes: [], mensagemResumo: "Dados válidos para registrar o pneu, aguardando confirmação." };
+        return { sucesso: true, modo, alertas, premissas: [], dadosFaltantes: [], mensagemResumo: alertas[0] ?? "Dados válidos para registrar o pneu, aguardando confirmação." };
       }
 
       const criado = await createVehicleTire(admin, companyId, userId, {
@@ -180,7 +191,7 @@ async function executar(entrada: GerenciarPneuVeiculoEntrada): Promise<Gerenciar
       return {
         sucesso: true,
         modo,
-        alertas: [],
+        alertas,
         premissas: [],
         dadosFaltantes: [],
         pneu: mapaPneu(criado),

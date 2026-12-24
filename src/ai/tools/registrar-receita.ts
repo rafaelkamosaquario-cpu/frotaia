@@ -2,6 +2,7 @@ import type { DefinicaoFerramenta, DefinicaoParametroFerramenta, ResultadoFerram
 import { createAdminClient } from "@/lib/supabase/admin";
 import { recordRevenue, listRevenues, updateRevenue, deleteRevenue } from "@/services/supabase/revenueService";
 import type { RevenueRow } from "@/lib/supabase/tables";
+import { existeRegistroRecentePossivelmenteDuplicado, AVISO_POSSIVEL_DUPLICATA } from "./recentDuplicateCheck";
 
 /**
  * Ferramenta: registrar_receita
@@ -120,8 +121,16 @@ async function executar(entrada: RegistrarReceitaEntrada): Promise<RegistrarRece
           return respostaFalha(modo, ['A data da receita precisa estar em "YYYY-MM-DD" — nunca uma expressão relativa.']);
         }
 
+        const alertas: string[] = [];
+        if (await existeRegistroRecentePossivelmenteDuplicado(admin, "revenues", {
+          company_id: companyId, amount: entrada.valor!, revenue_date: entrada.data!,
+          ...(entrada.vehicleId ? { vehicle_id: entrada.vehicleId } : {}),
+        })) {
+          alertas.push(AVISO_POSSIVEL_DUPLICATA);
+        }
+
         if (entrada.__somenteValidar) {
-          return { sucesso: true, modo, alertas: [], premissas: [], dadosFaltantes: [], mensagemResumo: "Dados válidos para registrar a receita, aguardando confirmação." };
+          return { sucesso: true, modo, alertas, premissas: [], dadosFaltantes: [], mensagemResumo: alertas[0] ?? "Dados válidos para registrar a receita, aguardando confirmação." };
         }
 
         const criada = await recordRevenue(admin, {
@@ -139,7 +148,7 @@ async function executar(entrada: RegistrarReceitaEntrada): Promise<RegistrarRece
         return {
           sucesso: true,
           modo,
-          alertas: [],
+          alertas,
           premissas: [],
           dadosFaltantes: [],
           receita: mapaReceita(criada),
