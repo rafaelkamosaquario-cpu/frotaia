@@ -407,10 +407,15 @@ export async function gerarRespostaAssistente(params: GerarRespostaAssistentePar
           const mensagemResumo = decisaoConfirmacao === "PENDING_EXISTING"
             ? "Ainda aguardando a confirmação explícita do motorista nesta conversa. Apresente de novo o resumo do que será registrado e pergunte \"Posso registrar?\" — não chame esta ferramenta de novo até ele responder claramente nesta conversa."
             : "Antes de gravar, apresente ao motorista um resumo curto exatamente com estes dados e pergunte \"Posso registrar?\". Só chame esta mesma ferramenta de novo, com os mesmos dados, depois que ele confirmar explicitamente nesta conversa. Se ele corrigir algum dado, chame de novo já com o dado corrigido.";
+          // `validacao.alertas` carrega avisos que a própria ferramenta já
+          // detectou na validação (ex.: possível duplicata recente, ver
+          // existeRegistroRecentePossivelmenteDuplicado em cada ferramenta)
+          // — repassados aqui pra o modelo ver ANTES de perguntar "Posso
+          // registrar?", nunca só depois de já ter gravado.
           resultadosFerramentas.push({
             type: "tool_result",
             tool_use_id: bloco.id,
-            content: JSON.stringify({ sucesso: false, status: "aguardando_confirmacao", dadosParaConfirmar: dadosVisiveis, mensagemResumo }),
+            content: JSON.stringify({ sucesso: false, status: "aguardando_confirmacao", dadosParaConfirmar: dadosVisiveis, alertas: validacao.alertas, mensagemResumo }),
             is_error: false,
           });
           continue;

@@ -3,6 +3,7 @@ import { arredondar } from "./utils";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { recordExpense, listExpenses, updateExpense, deleteExpense } from "@/services/supabase/expenseService";
 import type { ExpenseRow, ExpenseTypeEnum } from "@/lib/supabase/tables";
+import { existeRegistroRecentePossivelmenteDuplicado, AVISO_POSSIVEL_DUPLICATA } from "./recentDuplicateCheck";
 
 /**
  * Ferramenta: registrar_despesa
@@ -143,8 +144,16 @@ async function executar(entrada: RegistrarDespesaEntrada): Promise<RegistrarDesp
           return respostaFalha(modo, ['A data da despesa precisa estar em "YYYY-MM-DD" (ex.: 2026-07-31) — nunca uma expressão relativa.']);
         }
 
+        const alertas: string[] = [];
+        if (await existeRegistroRecentePossivelmenteDuplicado(admin, "expenses", {
+          company_id: companyId, expense_type: entrada.tipo as ExpenseTypeEnum, amount: entrada.valor!, expense_date: entrada.data!,
+          ...(entrada.vehicleId ? { vehicle_id: entrada.vehicleId } : {}),
+        })) {
+          alertas.push(AVISO_POSSIVEL_DUPLICATA);
+        }
+
         if (entrada.__somenteValidar) {
-          return { sucesso: true, modo, alertas: [], premissas: [], dadosFaltantes: [], mensagemResumo: "Dados válidos para registrar a despesa, aguardando confirmação." };
+          return { sucesso: true, modo, alertas, premissas: [], dadosFaltantes: [], mensagemResumo: alertas[0] ?? "Dados válidos para registrar a despesa, aguardando confirmação." };
         }
 
         const criada = await recordExpense(admin, {
@@ -163,7 +172,7 @@ async function executar(entrada: RegistrarDespesaEntrada): Promise<RegistrarDesp
         return {
           sucesso: true,
           modo,
-          alertas: [],
+          alertas,
           premissas: [],
           dadosFaltantes: [],
           despesa: mapaDespesa(criada),
