@@ -15,12 +15,12 @@ export function PneuIaApp({ live }: { live: boolean }) {
     <div className={styles.app}>
       <header className={styles.top}>
         <div>
-          <p className={styles.eyebrow}>RODOCORE · PNEU IA</p>
+          <p className={styles.eyebrow}>PNEU IA</p>
           <h1>Pneu IA</h1>
           <p className={styles.lead}>Mostra ao gestor onde a frota está perdendo dinheiro em pneu, com dado real.</p>
         </div>
         <div className={styles.mode}>
-          {live ? <span className={styles.live}>Dados reais da RodoCore</span> : <><span className={styles.demo}>Demonstração · dados fictícios</span><Link href="/login?next=/pneu-ia">Entrar com a conta RodoCore</Link></>}
+          {live ? <span className={styles.live}>Dados reais</span> : <><span className={styles.demo}>Demonstração · dados fictícios</span><Link href="/login?next=/pneu-ia">Entrar</Link></>}
         </div>
       </header>
       <nav className={styles.tabs} aria-label="Módulos do Pneu IA">
@@ -29,7 +29,7 @@ export function PneuIaApp({ live }: { live: boolean }) {
       </nav>
       <main className={styles.main}>
         {tab === 'painel' && <Overview open={setTab} />}
-        {tab === 'pneus' && <section className={styles.hub}><TireMonitoringHub demo={!live} /></section>}
+        {tab === 'pneus' && <section className={styles.hub}><TireMonitoringHub demo={!live} product /></section>}
         {current && current.id !== 'pneus' && <ModuleView module={current} />}
       </main>
       <footer className={styles.footer}>Versão de teste · nenhum envio automático ativo · Z-API e n8n entram nas próximas etapas.</footer>

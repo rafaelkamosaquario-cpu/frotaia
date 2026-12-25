@@ -20,7 +20,7 @@ export const pneuIaModules: PneuIaModule[] = [
     summary: "Ficha do caminhão, mapa por eixo, sulco, DOT e histórico com fotos.",
     status: "pronto",
     ready: ["Cadastro e mapeamento de pneus por veículo", "Inspeção com sulco por posição", "Fotos de placa, odômetro e pneu", "Ficha e mapeamento em PDF"],
-    missing: ["Tela própria para o cliente final (hoje é área privada RodoCore)"],
+    missing: ["Acesso do cliente final com login próprio (hoje entra só a conta RodoCore)"],
     integrations: [],
   },
   {

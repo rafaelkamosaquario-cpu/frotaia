@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 
 export const metadata: Metadata = {
-  title: "Pneu IA · RodoCore",
+  title: "Pneu IA",
   description: "Gestão de pneus com IA: onde a frota está perdendo dinheiro em pneu.",
   manifest: "/pneu-ia.webmanifest",
   appleWebApp: { title: "Pneu IA", statusBarStyle: "black-translucent" },
