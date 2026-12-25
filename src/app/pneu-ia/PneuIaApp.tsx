@@ -1,15 +1,15 @@
 'use client';
 import { useMemo, useState } from 'react';
-import Link from 'next/link';
-import { TireMonitoringHub } from '@/app/acompanhamento-pneus/TireMonitoringHub';
+import dynamic from 'next/dynamic';
 import { pneuIaModules, scrapLoss, statusLabel, type PneuIaModule } from '@/lib/pneuIa/modules';
 import styles from './pneuIa.module.css';
 
+const CadastroPneuIa = dynamic(() => import('./CadastroPneuIa'), { ssr: false, loading: () => <p>Carregando cadastro…</p> });
 const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 type Tab = 'painel' | 'pneus' | 'sucata' | string;
 
-export function PneuIaApp({ live }: { live: boolean }) {
-  const [tab, setTab] = useState<Tab>('painel');
+export function PneuIaApp() {
+  const [tab, setTab] = useState<Tab>('cadastro');
   const current = pneuIaModules.find((m) => m.id === tab);
   return (
     <div className={styles.app}>
@@ -19,17 +19,16 @@ export function PneuIaApp({ live }: { live: boolean }) {
           <h1>Pneu IA</h1>
           <p className={styles.lead}>Mostra ao gestor onde a frota está perdendo dinheiro em pneu, com dado real.</p>
         </div>
-        <div className={styles.mode}>
-          {live ? <span className={styles.live}>Dados reais</span> : <><span className={styles.demo}>Demonstração · dados fictícios</span><Link href="/login?next=/pneu-ia">Entrar</Link></>}
-        </div>
+        <div className={styles.mode}><span className={styles.demo}>Prévia · cadastro salvo só neste navegador</span></div>
       </header>
       <nav className={styles.tabs} aria-label="Módulos do Pneu IA">
+        <button aria-pressed={tab === 'cadastro'} onClick={() => setTab('cadastro')}>Cadastro</button>
         <button aria-pressed={tab === 'painel'} onClick={() => setTab('painel')}>Visão geral</button>
-        {pneuIaModules.map((m) => <button key={m.id} aria-pressed={tab === m.id} onClick={() => setTab(m.id)}>{m.title}</button>)}
+        {pneuIaModules.filter((m) => m.id !== 'pneus').map((m) => <button key={m.id} aria-pressed={tab === m.id} onClick={() => setTab(m.id)}>{m.title}</button>)}
       </nav>
       <main className={styles.main}>
         {tab === 'painel' && <Overview open={setTab} />}
-        {tab === 'pneus' && <section className={styles.hub}><TireMonitoringHub demo={!live} product /></section>}
+        {tab === 'cadastro' && <CadastroPneuIa />}
         {current && current.id !== 'pneus' && <ModuleView module={current} />}
       </main>
       <footer className={styles.footer}>Versão de teste · nenhum envio automático ativo · Z-API e n8n entram nas próximas etapas.</footer>
@@ -59,7 +58,7 @@ function Overview({ open }: { open: (t: Tab) => void }) {
       <h2 className={styles.h2}>Módulos</h2>
       <div className={styles.grid}>
         {pneuIaModules.map((m) => (
-          <button key={m.id} className={styles.card} onClick={() => open(m.id)}>
+          <button key={m.id} className={styles.card} onClick={() => open(m.id === 'pneus' ? 'cadastro' : m.id)}>
             <span className={styles[m.status]}>{statusLabel[m.status]}</span>
             <strong>{m.title}</strong>
             <small>{m.summary}</small>

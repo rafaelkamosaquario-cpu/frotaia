@@ -16,11 +16,11 @@ export type PneuIaModule = {
 export const pneuIaModules: PneuIaModule[] = [
   {
     id: "pneus",
-    title: "Pneus e mapeamento",
-    summary: "Ficha do caminhão, mapa por eixo, sulco, DOT e histórico com fotos.",
+    title: "Cadastro e mapeamento",
+    summary: "Cliente, empresa, veículos com mapa por eixo e pneus com DOT, série e sulco.",
     status: "pronto",
-    ready: ["Cadastro e mapeamento de pneus por veículo", "Inspeção com sulco por posição", "Fotos de placa, odômetro e pneu", "Ficha e mapeamento em PDF"],
-    missing: ["Acesso do cliente final com login próprio (hoje entra só a conta RodoCore)"],
+    ready: ["Cadastro de cliente e empresa", "Veículos com mapa por eixo", "Pneus com fogo, DOT, série e sulco", "Montagem do pneu na posição"],
+    missing: ["Gravar no banco (hoje fica no navegador)", "Login próprio do cliente", "Inspeção, fotos e PDF no Pneu IA"],
     integrations: [],
   },
   {

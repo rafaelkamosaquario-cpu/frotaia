@@ -1,0 +1,87 @@
+'use client';
+import {useState,type FormEvent} from 'react';
+import {applyCommand,positions,type Tire} from '@/lib/frota/tireInventory';
+import {VehicleConfigurationForm} from '@/app/frota/pneus/mapeamento/VehicleConfigurationForm';
+import {VehicleMap} from '@/app/frota/pneus/mapeamento/VehicleMap';
+import {carregarCadastros,comEmpresa,etapaLiberada,etapas,novoCadastro,proximaEtapa,salvarCadastros,clienteSchema,type Cadastro,type Etapa} from '@/lib/pneuIa/cadastro';
+
+const box='rounded-xl border border-border bg-surface p-4 space-y-3';
+const field='w-full rounded-lg border border-border bg-background p-2 text-foreground';
+const button='rounded-lg border border-border px-3 py-2 text-sm disabled:opacity-40';
+const primary='rounded-lg bg-[#176fa6] px-4 py-2 text-sm font-semibold text-white disabled:opacity-40';
+const today=()=>new Date().toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo'});
+const str=(f:FormData,k:string)=>String(f.get(k)||'').trim();
+function Input({name,label,type='text',required=false,defaultValue='',step}:{name:string;label:string;type?:string;required?:boolean;defaultValue?:string;step?:string}){
+ return <label className="block text-sm">{label}<input className={field} name={name} type={type} required={required} defaultValue={defaultValue} step={step}/></label>;
+}
+
+/** Cadastro do Pneu IA. Prévia: grava só neste navegador, nada vai para o banco. Carregado só no navegador (ssr:false). */
+export default function CadastroPneuIa(){
+ const [list,setList]=useState<Cadastro[]>(()=>carregarCadastros(window.localStorage)),[id,setId]=useState(()=>list[0]?.id??''),[etapa,setEtapa]=useState<Etapa>(()=>proximaEtapa(list[0]??null));
+ const [msg,setMsg]=useState(''),[quantity,setQuantity]=useState(1),[vehicleId,setVehicleId]=useState(''),[tireId,setTireId]=useState('');
+ const atual=list.find(c=>c.id===id)??null,inv=atual?.inventory??null;
+ function gravar(next:Cadastro,okMsg:string,go?:Etapa){
+  const l=[next,...list.filter(c=>c.id!==next.id)];setList(l);setId(next.id);salvarCadastros(window.localStorage,l);setMsg(okMsg);if(go)setEtapa(go);
+ }
+ function tentar(fn:()=>void){try{fn();}catch(e){const m=e instanceof Error?e.message:'Não foi possível salvar.';setMsg(m.startsWith('[')?'Confira os campos obrigatórios.':m);}}
+ const form=(e:FormEvent<HTMLFormElement>)=>{e.preventDefault();return new FormData(e.currentTarget);};
+ const veiculo=inv?.vehicles.find(v=>v.id===vehicleId);
+ const estoque=inv?.tires.filter(t=>t.status==='estoque')??[];
+ function montar(position:string){
+  if(!atual||!inv||!veiculo)return;
+  const t=inv.tires.find(t=>t.id===tireId);if(!t){setMsg('Escolha primeiro um pneu do estoque, depois clique na posição.');return;}
+  tentar(()=>{const next=applyCommand(inv,{type:'move',tireId:t.id,date:today(),km:null,reason:'Montagem no cadastro inicial',destination:'montado',vehicleId:veiculo.id,position});gravar({...atual,inventory:next},`Pneu ${t.fire} montado em ${veiculo.plate} · ${position}.`);setTireId('');});
+ }
+ return <div className="space-y-4">
+  <div className={box}>
+   <div className="flex flex-wrap items-end gap-3">
+    <label className="block min-w-64 flex-1 text-sm">Cadastro<select className={field} value={id} onChange={e=>{setId(e.target.value);const c=list.find(x=>x.id===e.target.value)??null;setEtapa(proximaEtapa(c));setMsg('');}}><option value="">Novo cliente…</option>{list.map(c=><option key={c.id} value={c.id}>{c.cliente.nome}{c.empresa?' · '+c.empresa.razaoSocial:''}</option>)}</select></label>
+    <button className={button} onClick={()=>{setId('');setEtapa('cliente');setMsg('');}}>+ Novo cliente</button>
+   </div>
+   <p className="text-xs text-muted-foreground">Prévia: os dados ficam só neste navegador. Nada é gravado no banco.</p>
+  </div>
+  <nav className="flex flex-wrap gap-2" aria-label="Etapas do cadastro">{etapas.map(s=><button key={s.id} className={button+(etapa===s.id?' bg-[#176fa6] text-white':'')} disabled={!etapaLiberada(atual,s.id)} onClick={()=>{setEtapa(s.id);setMsg('');}}>{s.label}</button>)}</nav>
+  {msg&&<p role="status" className="rounded-lg border border-border p-3 text-sm">{msg}</p>}
+
+  {etapa==='cliente'&&<form key={'c'+id} className={box} onSubmit={e=>{const f=form(e);tentar(()=>{const cliente={nome:str(f,'nome'),documento:str(f,'documento'),whatsapp:str(f,'whatsapp'),email:str(f,'email')};if(atual)gravar({...atual,cliente:clienteSchema.parse(cliente)},'Cliente atualizado.','empresa');else gravar(novoCadastro(cliente),'Cliente cadastrado. Agora os dados da empresa.','empresa');});}}>
+   <h2 className="text-lg font-semibold">1. Dados do cliente</h2><p className="text-sm text-muted-foreground">Quem contrata o Pneu IA: o dono ou gestor da frota.</p>
+   <div className="grid gap-3 md:grid-cols-2"><Input name="nome" label="Nome do responsável" required defaultValue={atual?.cliente.nome}/><Input name="documento" label="CPF / CNPJ" defaultValue={atual?.cliente.documento}/><Input name="whatsapp" label="WhatsApp com DDD" required defaultValue={atual?.cliente.whatsapp}/><Input name="email" label="E-mail" type="email" defaultValue={atual?.cliente.email}/></div>
+   <button className={primary}>{atual?'Salvar e seguir':'Cadastrar cliente e seguir'}</button>
+  </form>}
+
+  {etapa==='empresa'&&atual&&<form key={'e'+id} className={box} onSubmit={e=>{const f=form(e);tentar(()=>gravar(comEmpresa(atual,{razaoSocial:str(f,'razaoSocial'),cnpj:str(f,'cnpj'),endereco:str(f,'endereco'),cidade:str(f,'cidade'),uf:str(f,'uf').toUpperCase(),telefone:str(f,'telefone')}),'Empresa salva. Agora os veículos.','veiculos'));}}>
+   <h2 className="text-lg font-semibold">2. Dados da empresa</h2><p className="text-sm text-muted-foreground">Cliente: {atual.cliente.nome}</p>
+   <div className="grid gap-3 md:grid-cols-2"><Input name="razaoSocial" label="Razão social / nome" required defaultValue={atual.empresa?.razaoSocial}/><Input name="cnpj" label="CNPJ" defaultValue={atual.empresa?.cnpj}/><Input name="endereco" label="Endereço" defaultValue={atual.empresa?.endereco}/><Input name="cidade" label="Cidade" defaultValue={atual.empresa?.cidade}/><Input name="uf" label="UF" defaultValue={atual.empresa?.uf}/><Input name="telefone" label="Telefone" defaultValue={atual.empresa?.telefone}/></div>
+   <button className={primary}>Salvar empresa e seguir</button>
+  </form>}
+
+  {etapa==='veiculos'&&atual&&inv&&<section className={box}>
+   <h2 className="text-lg font-semibold">3. Veículos e implementos</h2><p className="text-sm text-muted-foreground">{atual.empresa?.razaoSocial} · {inv.vehicles.length} cadastrado(s). Mesma configuração por eixo do mapeamento RodoCore.</p>
+   <VehicleConfigurationForm busy={false} onSave={async vehicle=>{let ok=false;tentar(()=>{const next=applyCommand(inv,{type:'vehicle',vehicle});gravar({...atual,inventory:next},`Veículo ${vehicle.plate} cadastrado. Cadastre outro ou siga para os pneus.`);ok=true;});return ok;}}/>
+   {inv.vehicles.map(v=><details key={v.id} className={box}><summary className="cursor-pointer font-semibold">{v.plate} · {v.model} · {positions(v).length} posições</summary><VehicleMap vehicle={v} tires={inv.tires}/></details>)}
+   {inv.vehicles.length>0&&<button className={primary} onClick={()=>setEtapa('pneus')}>Seguir para os pneus</button>}
+  </section>}
+
+  {etapa==='pneus'&&atual&&inv&&<>
+   <details className={box} open={inv.tires.length===0}><summary className="cursor-pointer text-lg font-semibold">4. Cadastrar pneus (lote)</summary>
+    <form className="space-y-3" onSubmit={e=>{const f=form(e);tentar(()=>{const tires=Array.from({length:quantity},(_,i)=>({fire:str(f,'fire'+i),dot:str(f,'dot'+i),serial:str(f,'serial'+i),marked:false}));const before=new Set(inv.tires.map(t=>t.id));const next=applyCommand(inv,{type:'batch',date:str(f,'date'),product:{brand:str(f,'brand'),model:str(f,'model'),size:str(f,'size'),tread:str(f,'tread'),life:str(f,'life') as Tire['life']},tires});const novos=next.tires.filter(t=>!before.has(t.id));const sulcos={...atual.sulcos};novos.forEach((t,i)=>{const d=Number(str(f,'sulco'+i));if(str(f,'sulco'+i)!==''&&Number.isFinite(d))sulcos[t.id]=d;});gravar({...atual,inventory:next,sulcos},`${novos.length} pneu(s) no estoque. Agora escolha o veículo e monte nas posições.`);setQuantity(1);});}}>
+     <div className="grid gap-3 md:grid-cols-3"><Input name="brand" label="Marca" required/><Input name="model" label="Modelo" required/><Input name="size" label="Medida" required/><Input name="tread" label="Desenho / banda aplicada"/><Input name="date" label="Data de entrada" type="date" required defaultValue={today()}/><label className="block text-sm">Vida<select name="life" className={field}>{['Novo','1ª recapagem','2ª recapagem','Outra'].map(x=><option key={x}>{x}</option>)}</select></label>
+      <label className="block text-sm">Quantidade<input className={field} type="number" min={1} max={100} value={quantity} onChange={e=>setQuantity(Math.max(1,Math.min(100,Number(e.target.value)||1)))}/></label></div>
+     <p className="text-sm text-muted-foreground">Fogo em branco gera a sequência automática. DOT, série e sulco podem ficar para depois.</p>
+     {Array.from({length:quantity},(_,i)=><div className="grid gap-2 rounded-lg border border-border p-3 md:grid-cols-4" key={i}><Input name={'fire'+i} label={`Pneu ${i+1} · fogo`}/><Input name={'dot'+i} label="DOT"/><Input name={'serial'+i} label="Série"/><Input name={'sulco'+i} label="Sulco (mm)" type="number" step="0.1"/></div>)}
+     <button className={primary}>Cadastrar no estoque</button>
+    </form>
+   </details>
+   <section className={box}><h2 className="text-lg font-semibold">Montar pneus no veículo</h2>
+    <div className="grid gap-3 md:grid-cols-2"><label className="block text-sm">Veículo<select className={field} value={vehicleId} onChange={e=>setVehicleId(e.target.value)}><option value="">Selecionar…</option>{inv.vehicles.map(v=><option key={v.id} value={v.id}>{v.plate} · {v.model}</option>)}</select></label>
+    <label className="block text-sm">Pneu do estoque<select className={field} value={tireId} onChange={e=>setTireId(e.target.value)}><option value="">{estoque.length?'Selecionar…':'Nenhum pneu no estoque'}</option>{estoque.map(t=><option key={t.id} value={t.id}>Fogo {t.fire} · {t.brand} {t.model} · DOT {t.dot||'pendente'}</option>)}</select></label></div>
+    <p className="text-sm text-muted-foreground">Escolha o pneu e clique na posição no mapa.</p>
+    {veiculo?<VehicleMap vehicle={veiculo} tires={inv.tires} onPosition={p=>montar(p)}/>:<p className="text-sm">Selecione um veículo para ver o mapa.</p>}
+   </section>
+   <section className={box}><h2 className="text-lg font-semibold">Pneus cadastrados ({inv.tires.length})</h2>
+    {inv.tires.length?<div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr><th className="p-2">Fogo</th><th className="p-2">Pneu</th><th className="p-2">DOT</th><th className="p-2">Série</th><th className="p-2">Sulco</th><th className="p-2">Situação</th></tr></thead><tbody>{inv.tires.map(t=><tr key={t.id} className="border-t border-border"><td className="p-2">{t.fire}</td><td className="p-2">{t.brand} {t.model} · {t.size} · {t.life}</td><td className="p-2">{t.dot||'Pendente'}</td><td className="p-2">{t.serial||'Pendente'}</td><td className="p-2">{atual.sulcos[t.id]!==undefined?atual.sulcos[t.id]+' mm':'—'}</td><td className="p-2">{t.status==='montado'?`${inv.vehicles.find(v=>v.id===t.vehicleId)?.plate} · ${t.position}`:t.status}</td></tr>)}</tbody></table></div>:<p className="text-sm">Nenhum pneu ainda. Cadastre o primeiro lote acima.</p>}
+    <p className="text-sm text-muted-foreground">Com cliente, empresa, veículos e pneus cadastrados, a base fica pronta para a parte de IA: alertas, ocorrências e análise de sucata.</p>
+   </section>
+  </>}
+ </div>;
+}
