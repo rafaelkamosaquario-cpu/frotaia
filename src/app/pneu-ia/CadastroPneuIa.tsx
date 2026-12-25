@@ -3,7 +3,7 @@ import {useState,type FormEvent} from 'react';
 import {applyCommand,positions,type Tire} from '@/lib/frota/tireInventory';
 import {VehicleConfigurationForm} from '@/app/frota/pneus/mapeamento/VehicleConfigurationForm';
 import {VehicleMap} from '@/app/frota/pneus/mapeamento/VehicleMap';
-import {carregarCadastros,comEmpresa,etapaLiberada,etapas,novoCadastro,proximaEtapa,salvarCadastros,clienteSchema,type Cadastro,type Etapa} from '@/lib/pneuIa/cadastro';
+import {carregarCadastros,comEmpresa,etapaLiberada,etapas,novoCadastro,proximaEtapa,salvarCadastros,clienteSchema,segmentos,medidasComuns,type Cadastro,type Etapa} from '@/lib/pneuIa/cadastro';
 
 const box='rounded-xl border border-border bg-surface p-4 space-y-3';
 const field='w-full rounded-lg border border-border bg-background p-2 text-foreground';
@@ -49,15 +49,15 @@ export default function CadastroPneuIa(){
    <button className={primary}>{atual?'Salvar e seguir':'Cadastrar cliente e seguir'}</button>
   </form>}
 
-  {etapa==='empresa'&&atual&&<form key={'e'+id} className={box} onSubmit={e=>{const f=form(e);tentar(()=>gravar(comEmpresa(atual,{razaoSocial:str(f,'razaoSocial'),cnpj:str(f,'cnpj'),endereco:str(f,'endereco'),cidade:str(f,'cidade'),uf:str(f,'uf').toUpperCase(),telefone:str(f,'telefone')}),'Empresa salva. Agora os veículos.','veiculos'));}}>
+  {etapa==='empresa'&&atual&&<form key={'e'+id} className={box} onSubmit={e=>{const f=form(e);tentar(()=>gravar(comEmpresa(atual,{razaoSocial:str(f,'razaoSocial'),segmento:str(f,'segmento'),cnpj:str(f,'cnpj'),endereco:str(f,'endereco'),cidade:str(f,'cidade'),uf:str(f,'uf').toUpperCase(),telefone:str(f,'telefone')}),'Empresa salva. Agora os veículos.','veiculos'));}}>
    <h2 className="text-lg font-semibold">2. Dados da empresa</h2><p className="text-sm text-muted-foreground">Cliente: {atual.cliente.nome}</p>
-   <div className="grid gap-3 md:grid-cols-2"><Input name="razaoSocial" label="Razão social / nome" required defaultValue={atual.empresa?.razaoSocial}/><Input name="cnpj" label="CNPJ" defaultValue={atual.empresa?.cnpj}/><Input name="endereco" label="Endereço" defaultValue={atual.empresa?.endereco}/><Input name="cidade" label="Cidade" defaultValue={atual.empresa?.cidade}/><Input name="uf" label="UF" defaultValue={atual.empresa?.uf}/><Input name="telefone" label="Telefone" defaultValue={atual.empresa?.telefone}/></div>
+   <div className="grid gap-3 md:grid-cols-2"><Input name="razaoSocial" label="Razão social / nome" required defaultValue={atual.empresa?.razaoSocial}/><label className="block text-sm">Segmento (escolha ou digite outro)<input className={field} name="segmento" list="pneu-ia-segmentos" required maxLength={160} defaultValue={atual.empresa?.segmento??''} placeholder="Rodoviário, urbano…"/><datalist id="pneu-ia-segmentos">{segmentos.map(x=><option key={x} value={x}/>)}</datalist></label><Input name="cnpj" label="CNPJ" defaultValue={atual.empresa?.cnpj}/><Input name="endereco" label="Endereço" defaultValue={atual.empresa?.endereco}/><Input name="cidade" label="Cidade" defaultValue={atual.empresa?.cidade}/><Input name="uf" label="UF" defaultValue={atual.empresa?.uf}/><Input name="telefone" label="Telefone" defaultValue={atual.empresa?.telefone}/></div>
    <button className={primary}>Salvar empresa e seguir</button>
   </form>}
 
   {etapa==='veiculos'&&atual&&inv&&<section className={box}>
-   <h2 className="text-lg font-semibold">3. Veículos e implementos</h2><p className="text-sm text-muted-foreground">{atual.empresa?.razaoSocial} · {inv.vehicles.length} cadastrado(s). Mesma configuração por eixo do mapeamento RodoCore.</p>
-   <label className="block text-sm">Medida do pneu usada neste veículo<input className={field} value={medida} onChange={e=>setMedida(e.target.value)} maxLength={60} placeholder="Ex.: 295/80 R22,5"/></label>
+   <h2 className="text-lg font-semibold">3. Veículos e implementos</h2><p className="text-sm text-muted-foreground">{atual.empresa?.razaoSocial}{atual.empresa?.segmento?` · ${atual.empresa.segmento}`:""} · {inv.vehicles.length} cadastrado(s). Mesma configuração por eixo do mapeamento RodoCore.</p>
+   <label className="block text-sm">Medida do pneu usada neste veículo<input className={field} value={medida} onChange={e=>setMedida(e.target.value)} maxLength={60} list="pneu-ia-medidas" placeholder="295/80 R22,5, 275/80 R22,5 ou digite outra"/><datalist id="pneu-ia-medidas">{medidasComuns.map(x=><option key={x} value={x}/>)}</datalist></label><div className="flex flex-wrap gap-2">{medidasComuns.slice(0,2).map(x=><button type="button" key={x} className={button+(medida===x?' bg-[#176fa6] text-white':'')} onClick={()=>setMedida(x)}>{x}</button>)}</div>
    <VehicleConfigurationForm busy={false} onSave={async vehicle=>{let ok=false;if(!medida.trim()){setMsg('Informe a medida do pneu do veículo.');return false;}tentar(()=>{const next=applyCommand(inv,{type:'vehicle',vehicle});gravar({...atual,inventory:next,medidas:{...atual.medidas,[vehicle.id]:medida.trim()}},`Veículo ${vehicle.plate} cadastrado. Cadastre outro ou siga para os pneus.`);setMedida('');ok=true;});return ok;}}/>
    {inv.vehicles.map(v=><details key={v.id} className={box}><summary className="cursor-pointer font-semibold">{v.plate} · {v.model} · {positions(v).length} posições · pneu {atual.medidas?.[v.id]||'medida não informada'}</summary><VehicleMap vehicle={v} tires={inv.tires}/></details>)}
    {inv.vehicles.length>0&&<button className={primary} onClick={()=>setEtapa('pneus')}>Seguir para os pneus</button>}

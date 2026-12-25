@@ -9,11 +9,14 @@ import {emptyInventory,type Inventory} from "@/lib/frota/tireInventory";
  */
 const text=z.string().trim().max(160);
 export const clienteSchema=z.object({nome:text.min(2),documento:text,whatsapp:text.min(8),email:z.union([z.literal(""),z.string().trim().email().max(254)])}).strict();
-export const empresaSchema=z.object({razaoSocial:text.min(2),cnpj:text,endereco:z.string().trim().max(500),cidade:text,uf:z.string().regex(/^([A-Z]{2})?$/),telefone:text}).strict();
+export const empresaSchema=z.object({razaoSocial:text.min(2),segmento:text.min(2),cnpj:text,endereco:z.string().trim().max(500),cidade:text,uf:z.string().regex(/^([A-Z]{2})?$/),telefone:text}).strict();
 export type Cliente=z.infer<typeof clienteSchema>;
 export type Empresa=z.infer<typeof empresaSchema>;
 /** medidas: medida do pneu por veículo (ex.: 295/80 R22,5), guardada à parte para não mudar o formato do inventário RodoCore. */
 export type Cadastro={id:string;cliente:Cliente;empresa:Empresa|null;inventory:Inventory|null;sulcos:Record<string,number>;medidas?:Record<string,string>;createdAt:string};
+/** Sugestões; o cliente pode digitar outro valor. */
+export const segmentos=["Rodoviário","Urbano","Fora de estrada / mineração","Agrícola","Florestal","Distribuição / entregas"];
+export const medidasComuns=["295/80 R22,5","275/80 R22,5","215/75 R17,5","235/75 R17,5","275/70 R22,5","385/65 R22,5","11.00 R22"];
 export type Etapa="cliente"|"empresa"|"veiculos"|"pneus";
 export const etapas:{id:Etapa;label:string}[]=[{id:"cliente",label:"1. Cliente"},{id:"empresa",label:"2. Empresa"},{id:"veiculos",label:"3. Veículos"},{id:"pneus",label:"4. Pneus"}];
 

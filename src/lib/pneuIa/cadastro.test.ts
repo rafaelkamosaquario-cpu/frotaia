@@ -3,7 +3,7 @@ import {applyCommand} from "@/lib/frota/tireInventory";
 import {comEmpresa,etapaLiberada,novoCadastro,proximaEtapa,carregarCadastros} from "./cadastro";
 
 const cliente={nome:"João Exemplo",documento:"",whatsapp:"41999990000",email:""};
-const empresa={razaoSocial:"Transportes Exemplo",cnpj:"",endereco:"Rua A",cidade:"Araucária",uf:"PR",telefone:""};
+const empresa={razaoSocial:"Transportes Exemplo",segmento:"Rodoviário",cnpj:"",endereco:"Rua A",cidade:"Araucária",uf:"PR",telefone:""};
 
 describe("cadastro do Pneu IA",()=>{
  it("segue a ordem cliente, empresa, veículos, pneus",()=>{
