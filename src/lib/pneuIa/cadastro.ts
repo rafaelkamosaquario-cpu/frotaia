@@ -16,7 +16,8 @@ export type Empresa=z.infer<typeof empresaSchema>;
 /** Engate de semirreboque: enquanto aberto, o semirreboque usa o KM do caminhão. */
 export type Engate={id:string;reboqueId:string;tratorId:string;inicio:string;kmInicio:number;fim?:string;kmFim?:number};
 /** Campos do pneu que o módulo da RodoCore usa além do inventário (tireCases): condição, vida, banda, custo, meta de KM e sulcos. */
-export type DetalhePneu={condicao:"Novo"|"Recapado";vida:string;bandaMarca:string;bandaModelo:string;custo:number|null;kmEsperado:number|null;sulcoNovo:number|null;sulcoRetirada:number|null};
+export const situacoesPneu=["Novo","Em uso","Em estoque"] as const;
+export type DetalhePneu={situacao?:(typeof situacoesPneu)[number];condicao:"Novo"|"Recapado";vida:string;bandaMarca:string;bandaModelo:string;custo:number|null;kmEsperado:number|null;sulcoNovo:number|null;sulcoRetirada:number|null};
 export const vidas=["Novo (1ª vida)","2ª vida · 1ª recapagem","3ª vida · 2ª recapagem","4ª vida · 3ª recapagem","5ª vida · 4ª recapagem"];
 /** O inventário RodoCore aceita só Novo, 1ª e 2ª recapagem ou Outra. */
 export function vidaInventario(vida:string):"Novo"|"1ª recapagem"|"2ª recapagem"|"Outra"{return vida===vidas[0]?"Novo":vida===vidas[1]?"1ª recapagem":vida===vidas[2]?"2ª recapagem":"Outra";}
@@ -28,8 +29,8 @@ export const medidasComuns=["295/80 R22,5","275/80 R22,5","315/80 R22,5","385/65
 export const marcasCaminhao=["Volvo","Scania","Mercedes-Benz","DAF","Iveco","Volkswagen","Ford","International"];
 export const marcasImplemento=["Randon","Librelato","Facchini","Guerra","Noma","Rodofort","Pastre","Rossetti","Recrusul","Truckvan"];
 export const tiposImplemento=["Carreta LS","Bitrem","Rodotrem","Vanderleia","Sider","Graneleira","Baú","Baú frigorífico","Tanque","Basculante","Porta-contêiner","Prancha","Florestal","Canavieira","Cegonheira"];
-export type Etapa="cliente"|"empresa"|"veiculos"|"pneus"|"mapeamento";
-export const etapas:{id:Etapa;label:string}[]=[{id:"cliente",label:"1. Cliente"},{id:"empresa",label:"2. Empresa"},{id:"veiculos",label:"3. Veículos"},{id:"pneus",label:"4. Pneus"},{id:"mapeamento",label:"5. Mapeamento"}];
+export type Etapa="cliente"|"empresa"|"veiculos"|"pneus"|"mapeamento"|"acoplamento";
+export const etapas:{id:Etapa;label:string}[]=[{id:"cliente",label:"1. Cliente"},{id:"empresa",label:"2. Empresa"},{id:"veiculos",label:"3. Veículos"},{id:"pneus",label:"4. Pneus"},{id:"mapeamento",label:"5. Mapeamento"},{id:"acoplamento",label:"6. Acoplamento"}];
 
 export function novoCadastro(cliente:Cliente,now=new Date().toISOString()):Cadastro{
  return {id:crypto.randomUUID(),cliente:clienteSchema.parse(cliente),empresa:null,inventory:null,sulcos:{},medidas:{},createdAt:now};
