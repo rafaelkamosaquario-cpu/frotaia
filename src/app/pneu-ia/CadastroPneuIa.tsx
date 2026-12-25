@@ -18,7 +18,7 @@ function Input({name,label,type='text',required=false,defaultValue='',step}:{nam
 /** Cadastro do Pneu IA. Prévia: grava só neste navegador, nada vai para o banco. Carregado só no navegador (ssr:false). */
 export default function CadastroPneuIa(){
  const [list,setList]=useState<Cadastro[]>(()=>carregarCadastros(window.localStorage)),[id,setId]=useState(()=>list[0]?.id??''),[etapa,setEtapa]=useState<Etapa>(()=>proximaEtapa(list[0]??null));
- const [msg,setMsg]=useState(''),[quantity,setQuantity]=useState(1),[vehicleId,setVehicleId]=useState(''),[tireId,setTireId]=useState('');
+ const [msg,setMsg]=useState(''),[medida,setMedida]=useState(''),[quantity,setQuantity]=useState(1),[vehicleId,setVehicleId]=useState(''),[tireId,setTireId]=useState('');
  const atual=list.find(c=>c.id===id)??null,inv=atual?.inventory??null;
  function gravar(next:Cadastro,okMsg:string,go?:Etapa){
   const l=[next,...list.filter(c=>c.id!==next.id)];setList(l);setId(next.id);salvarCadastros(window.localStorage,l);setMsg(okMsg);if(go)setEtapa(go);
@@ -57,8 +57,9 @@ export default function CadastroPneuIa(){
 
   {etapa==='veiculos'&&atual&&inv&&<section className={box}>
    <h2 className="text-lg font-semibold">3. Veículos e implementos</h2><p className="text-sm text-muted-foreground">{atual.empresa?.razaoSocial} · {inv.vehicles.length} cadastrado(s). Mesma configuração por eixo do mapeamento RodoCore.</p>
-   <VehicleConfigurationForm busy={false} onSave={async vehicle=>{let ok=false;tentar(()=>{const next=applyCommand(inv,{type:'vehicle',vehicle});gravar({...atual,inventory:next},`Veículo ${vehicle.plate} cadastrado. Cadastre outro ou siga para os pneus.`);ok=true;});return ok;}}/>
-   {inv.vehicles.map(v=><details key={v.id} className={box}><summary className="cursor-pointer font-semibold">{v.plate} · {v.model} · {positions(v).length} posições</summary><VehicleMap vehicle={v} tires={inv.tires}/></details>)}
+   <label className="block text-sm">Medida do pneu usada neste veículo<input className={field} value={medida} onChange={e=>setMedida(e.target.value)} maxLength={60} placeholder="Ex.: 295/80 R22,5"/></label>
+   <VehicleConfigurationForm busy={false} onSave={async vehicle=>{let ok=false;if(!medida.trim()){setMsg('Informe a medida do pneu do veículo.');return false;}tentar(()=>{const next=applyCommand(inv,{type:'vehicle',vehicle});gravar({...atual,inventory:next,medidas:{...atual.medidas,[vehicle.id]:medida.trim()}},`Veículo ${vehicle.plate} cadastrado. Cadastre outro ou siga para os pneus.`);setMedida('');ok=true;});return ok;}}/>
+   {inv.vehicles.map(v=><details key={v.id} className={box}><summary className="cursor-pointer font-semibold">{v.plate} · {v.model} · {positions(v).length} posições · pneu {atual.medidas?.[v.id]||'medida não informada'}</summary><VehicleMap vehicle={v} tires={inv.tires}/></details>)}
    {inv.vehicles.length>0&&<button className={primary} onClick={()=>setEtapa('pneus')}>Seguir para os pneus</button>}
   </section>}
 
@@ -73,7 +74,7 @@ export default function CadastroPneuIa(){
     </form>
    </details>
    <section className={box}><h2 className="text-lg font-semibold">Montar pneus no veículo</h2>
-    <div className="grid gap-3 md:grid-cols-2"><label className="block text-sm">Veículo<select className={field} value={vehicleId} onChange={e=>setVehicleId(e.target.value)}><option value="">Selecionar…</option>{inv.vehicles.map(v=><option key={v.id} value={v.id}>{v.plate} · {v.model}</option>)}</select></label>
+    <div className="grid gap-3 md:grid-cols-2"><label className="block text-sm">Veículo<select className={field} value={vehicleId} onChange={e=>setVehicleId(e.target.value)}><option value="">Selecionar…</option>{inv.vehicles.map(v=><option key={v.id} value={v.id}>{v.plate} · {v.model}{atual.medidas?.[v.id]?' · '+atual.medidas[v.id]:''}</option>)}</select></label>
     <label className="block text-sm">Pneu do estoque<select className={field} value={tireId} onChange={e=>setTireId(e.target.value)}><option value="">{estoque.length?'Selecionar…':'Nenhum pneu no estoque'}</option>{estoque.map(t=><option key={t.id} value={t.id}>Fogo {t.fire} · {t.brand} {t.model} · DOT {t.dot||'pendente'}</option>)}</select></label></div>
     <p className="text-sm text-muted-foreground">Escolha o pneu e clique na posição no mapa.</p>
     {veiculo?<VehicleMap vehicle={veiculo} tires={inv.tires} onPosition={p=>montar(p)}/>:<p className="text-sm">Selecione um veículo para ver o mapa.</p>}
