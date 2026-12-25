@@ -68,15 +68,18 @@ export default function CadastroPneuIa(){
    <VeiculoForm onSave={(vehicle,km,medida)=>{let ok=false;tentar(()=>{const next=applyCommand(vwInv,{type:'vehicle',vehicle});let c:Cadastro={...vw,inventory:next,medidas:{...vw.medidas,[vehicle.id]:medida}};if(km!==null)c=atualizarKm(c,vehicle.id,km);gravar(c,`${km===null?'Semirreboque':'Veículo'} ${vehicle.plate} cadastrado. Cadastre outro ou siga para os pneus.`);ok=true;});return ok;}}/>
    {vwInv.vehicles.map(v=>{const k=kmDoVeiculo(vw,v),e=engateAtivo(vw,v.id),outro=e&&vwInv.vehicles.find(x=>x.id===(e.reboqueId===v.id?e.tratorId:e.reboqueId));return <details key={v.id} className={box}><summary className="cursor-pointer font-semibold">{v.plate} · {v.model} · {vw.medidas?.[v.id]?vw.medidas[v.id]+' · ':''}{rebocado(v)?'semirreboque':configurationOf(v).kind==='cavalo'?'quinta roda':'chassi'} · {k.km!==null?k.km.toLocaleString('pt-BR')+' km':rebocado(v)?'sem engate (sem KM)':'KM pendente'}{outro?` · engatado com ${outro.plate}`:''}</summary>
     {rebocado(v)?<p className="text-sm">{e?`Usa o KM do caminhão ${outro?.plate}.`:'Não está engatado.'} KM rodado em engates: {kmRodadoReboque(vw,v.id).toLocaleString('pt-BR')} km.</p>:<form className="flex flex-wrap items-end gap-2" onSubmit={ev=>{const f=form(ev);tentar(()=>gravar(atualizarKm(vw,v.id,Number(str(f,'km'))),`KM de ${v.plate} atualizado.`));}}><Input name="km" label="Atualizar KM atual" type="number" required/><button className={button}>Salvar KM</button></form>}</details>;})}
-   <div className={box}><h3 className="font-semibold">Motoristas</h3>
-    <form className="grid gap-3 md:grid-cols-3" onSubmit={e=>{const f=form(e);const nome=str(f,'nome'),telefone=str(f,'telefone');if(nome.length<2||telefone.replace(/\D/g,'').length<10){setMsg('Informe nome e telefone com DDD.');return;}gravar({...vw,motoristas:[...(vw.motoristas??[]),{id:crypto.randomUUID(),nome,telefone}]},`Motorista ${nome} cadastrado.`);e.currentTarget.reset();}}><Input name="nome" label="Nome" required/><Input name="telefone" label="Telefone com DDD" required/><button className={button+' self-end'}>Cadastrar motorista</button></form>
-    {(vw.motoristas??[]).map(m=><div key={m.id} className="flex items-center justify-between gap-2 rounded-lg border border-border p-2 text-sm"><span>{m.nome} · {m.telefone}</span><button className={button} onClick={()=>gravar({...vw,motoristas:(vw.motoristas??[]).filter(x=>x.id!==m.id)},`Motorista ${m.nome} removido.`)}>Remover</button></div>)}
-   </div>
-   {vwInv.vehicles.length>0&&<button className={primary} onClick={()=>setEtapa('pneus')}>Seguir para os pneus</button>}
+   {vwInv.vehicles.length>0&&<button className={primary} onClick={()=>setEtapa('motoristas')}>Seguir para os motoristas</button>}
   </section>}
 
+  {etapa==='motoristas'&&vw&&<>
+   <section className={box}><h2 className="text-lg font-semibold">4. Motoristas</h2><p className="text-sm text-muted-foreground">Só nome e telefone. O motorista é vinculado ao veículo no Acoplamento.</p>
+    <form className="grid gap-3 md:grid-cols-3" onSubmit={e=>{const f=form(e);const nome=str(f,'nome'),telefone=str(f,'telefone');if(nome.length<2||telefone.replace(/\D/g,'').length<10){setMsg('Informe nome e telefone com DDD.');return;}gravar({...vw,motoristas:[...(vw.motoristas??[]),{id:crypto.randomUUID(),nome,telefone}]},`Motorista ${nome} cadastrado.`);e.currentTarget.reset();}}><Input name="nome" label="Nome" required/><Input name="telefone" label="Telefone com DDD" required/><button className={button+' self-end'}>Cadastrar motorista</button></form>
+    {(vw.motoristas??[]).map(m=><div key={m.id} className="flex items-center justify-between gap-2 rounded-lg border border-border p-2 text-sm"><span>{m.nome} · {m.telefone}</span><button className={button} onClick={()=>gravar({...vw,motoristas:(vw.motoristas??[]).filter(x=>x.id!==m.id)},`Motorista ${m.nome} removido.`)}>Remover</button></div>)}
+   <button className={primary} onClick={()=>setEtapa('pneus')}>Seguir para os pneus</button>
+   </section>
+  </>}
   {etapa==='pneus'&&vw&&vwInv&&<>
-   <section className={box}><h2 className="text-lg font-semibold">4. Cadastro de pneus</h2><p className="text-sm text-muted-foreground">Cadastre todos os pneus do cliente. Onde cada um vai (veículo ou estoque) se define no Mapeamento.</p>
+   <section className={box}><h2 className="text-lg font-semibold">5. Cadastro de pneus</h2><p className="text-sm text-muted-foreground">Cadastre todos os pneus do cliente. Onde cada um vai (veículo ou estoque) se define no Mapeamento.</p>
     <PneuForm onSave={p=>{let ok=false;const rep=dotSerieRepetido(vwInv.tires,p.pneus);if(rep){setMsg(rep);return false;}tentar(()=>{const before=new Set(vwInv.tires.map(t=>t.id));const next=applyCommand(vwInv,{type:'batch',date:p.data,product:{brand:p.marca,model:p.modelo,size:p.medida,tread:[p.detalhe.desenho,p.detalhe.bandaMarca,p.detalhe.bandaDesenho].filter(Boolean).join(' · '),life:vidaInventario(p.detalhe.vida)},tires:p.pneus.map(x=>({...x,marked:!!x.fire}))});const novos=next.tires.filter(t=>!before.has(t.id));const sulcos={...vw.sulcos},detalhes={...vw.detalhes};novos.forEach(t=>{sulcos[t.id]=p.sulco;detalhes[t.id]=p.detalhe;});gravar({...vw,inventory:next,sulcos,detalhes},`${novos.length} pneu(s) cadastrado(s).`);ok=true;});return ok;}}/>
    </section>
    <section className={box}><h2 className="text-lg font-semibold">Pneus cadastrados ({vwInv.tires.length})</h2>
@@ -86,7 +89,7 @@ export default function CadastroPneuIa(){
   </>}
 
   {etapa==='mapeamento'&&vw&&vwInv&&<>
-   <section className={box}><h2 className="text-lg font-semibold">5. Mapeamento · vincular pneus a cada veículo</h2>
+   <section className={box}><h2 className="text-lg font-semibold">6. Mapeamento · vincular pneus a cada veículo</h2>
     <div className="grid gap-3 md:grid-cols-2"><label className="block text-sm">Veículo<select className={field} value={vehicleId} onChange={e=>setVehicleId(e.target.value)}><option value="">Selecionar…</option>{vwInv.vehicles.map(v=><option key={v.id} value={v.id}>{v.plate} · {v.model}{vw.medidas?.[v.id]?' · '+vw.medidas[v.id]:''}</option>)}</select></label>
     <label className="block text-sm">Pneus cadastrados (não utilizados)<select className={field} value={tireId} onChange={e=>setTireId(e.target.value)}><option value="">{estoque.length?'Selecionar…':'Todos os pneus já estão nos veículos'}</option>{estoque.map(t=><option key={t.id} value={t.id}>Fogo {t.fire} · {t.brand} {t.model} · DOT {t.dot||'pendente'}</option>)}</select></label></div>
     <p className="text-sm text-muted-foreground">Escolha o pneu e clique na posição no mapa.</p>
@@ -100,7 +103,7 @@ export default function CadastroPneuIa(){
    <p className="text-sm"><b>Estoque do cliente:</b> {vwInv.tires.filter(t=>t.status!=='montado'&&vw.detalhes?.[t.id]?.emEstoque).length} pneu(s).</p>
   </section>}
   {etapa==='acoplamento'&&vw&&vwInv&&<section className={box}>
-   <h2 className="text-lg font-semibold">6. Acoplamento · engates e desengates</h2>
+   <h2 className="text-lg font-semibold">7. Acoplamento · engates, desengates e motorista</h2>
    {(()=>{const vs=vwInv.vehicles,at=vs.filter(v=>engateAtivo(vw,v.id)),des=vs.filter(v=>!engateAtivo(vw,v.id)&&(rebocado(v)||configurationOf(v).kind==='cavalo'));return <div className="grid gap-3 md:grid-cols-3">{([['Veículos cadastrados',vs],['Veículos atrelados',at],['Veículos desengatados',des]] as const).map(([l,list])=><div key={l} className="rounded-lg border border-border p-3"><div className="text-sm">{l}</div><strong className="text-2xl">{list.length}</strong><p className="text-xs text-muted-foreground">{list.map(v=>v.plate).join(', ')||'—'}</p></div>)}</div>;})()}
    <p className="text-sm text-muted-foreground">Arraste o semirreboque até o cavalo mecânico para atrelar. Enquanto atrelado, os pneus do semirreboque usam o KM do cavalo. Só quinta roda aceita conjunto.</p>
    <div className="grid gap-4 md:grid-cols-2">
@@ -115,6 +118,10 @@ export default function CadastroPneuIa(){
      </div>;})}
      {!vwInv.vehicles.some(v=>configurationOf(v).kind==='cavalo')&&<p className="text-sm">Nenhum cavalo mecânico (quinta roda) cadastrado.</p>}
     </div>
+   </div>
+   <div className="space-y-2"><h3 className="font-semibold">Motorista de cada veículo</h3>
+    {vwInv.vehicles.filter(v=>!rebocado(v)).map(v=>{const e=engateAtivo(vw,v.id),r=e&&vwInv.vehicles.find(x=>x.id===e.reboqueId);return <label key={v.id} className="grid items-center gap-2 rounded-lg border border-border p-2 text-sm md:grid-cols-2"><span><b>{v.plate}</b>{r?` + ${r.plate}`:''} · {v.model}</span><select className={field} value={vw.motoristaDoVeiculo?.[v.id]??''} onChange={ev=>{const m={...vw.motoristaDoVeiculo};if(ev.target.value)m[v.id]=ev.target.value;else delete m[v.id];gravar({...vw,motoristaDoVeiculo:m},ev.target.value?'Motorista vinculado.':'Motorista desvinculado.');}}><option value="">Sem motorista</option>{(vw.motoristas??[]).map(m=><option key={m.id} value={m.id}>{m.nome} · {m.telefone}</option>)}</select></label>;})}
+    {!(vw.motoristas??[]).length&&<p className="text-sm text-muted-foreground">Cadastre motoristas na etapa 4 para vincular aqui.</p>}
    </div>
   </section>}
   </fieldset>

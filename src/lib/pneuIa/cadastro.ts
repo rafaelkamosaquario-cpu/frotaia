@@ -23,7 +23,7 @@ export const recapado=(vida:string)=>vida!==vidas[0];
 /** O inventário RodoCore aceita só Novo, 1ª e 2ª recapagem ou Outra. */
 export function vidaInventario(vida:string):"Novo"|"1ª recapagem"|"2ª recapagem"|"Outra"{return vida===vidas[0]?"Novo":vida===vidas[1]?"1ª recapagem":vida===vidas[2]?"2ª recapagem":"Outra";}
 export type Motorista={id:string;nome:string;telefone:string};
-export type Cadastro={id:string;cliente:Cliente;empresa:Empresa|null;inventory:Inventory|null;sulcos:Record<string,number>;medidas?:Record<string,string>;kms?:Record<string,number>;engates?:Engate[];detalhes?:Record<string,DetalhePneu>;motoristas?:Motorista[];createdAt:string};
+export type Cadastro={id:string;cliente:Cliente;empresa:Empresa|null;inventory:Inventory|null;sulcos:Record<string,number>;medidas?:Record<string,string>;kms?:Record<string,number>;engates?:Engate[];detalhes?:Record<string,DetalhePneu>;motoristas?:Motorista[];motoristaDoVeiculo?:Record<string,string>;createdAt:string};
 /** Sugestões; o cliente pode digitar outro valor. */
 export const segmentos=["Rodoviário","Urbano","Fora de estrada / mineração","Agrícola","Florestal","Distribuição / entregas"];
 export const medidasComuns=["295/80 R22,5","275/80 R22,5","315/80 R22,5","385/65 R22,5","275/70 R22,5","215/75 R17,5","235/75 R17,5","1000 R20","1100 R22"];
@@ -31,8 +31,8 @@ export const medidasComuns=["295/80 R22,5","275/80 R22,5","315/80 R22,5","385/65
 export const marcasCaminhao=["Volvo","Scania","Mercedes-Benz","DAF","Iveco","Volkswagen","Ford","International"];
 export const marcasImplemento=["Randon","Librelato","Facchini","Guerra","Noma","Rodofort","Pastre","Rossetti","Recrusul","Truckvan"];
 export const tiposImplemento=["Carreta LS","Bitrem","Rodotrem","Vanderleia","Sider","Graneleira","Baú","Baú frigorífico","Tanque","Basculante","Porta-contêiner","Prancha","Florestal","Canavieira","Cegonheira"];
-export type Etapa="cliente"|"empresa"|"veiculos"|"pneus"|"mapeamento"|"acoplamento";
-export const etapas:{id:Etapa;label:string}[]=[{id:"cliente",label:"1. Cliente"},{id:"empresa",label:"2. Empresa"},{id:"veiculos",label:"3. Veículos"},{id:"pneus",label:"4. Pneus"},{id:"mapeamento",label:"5. Mapeamento"},{id:"acoplamento",label:"6. Acoplamento"}];
+export type Etapa="cliente"|"empresa"|"veiculos"|"motoristas"|"pneus"|"mapeamento"|"acoplamento";
+export const etapas:{id:Etapa;label:string}[]=[{id:"cliente",label:"1. Cliente"},{id:"empresa",label:"2. Empresa"},{id:"veiculos",label:"3. Veículos"},{id:"motoristas",label:"4. Motoristas"},{id:"pneus",label:"5. Pneus"},{id:"mapeamento",label:"6. Mapeamento"},{id:"acoplamento",label:"7. Acoplamento"}];
 
 export function novoCadastro(cliente:Cliente,now=new Date().toISOString()):Cadastro{
  return {id:crypto.randomUUID(),cliente:clienteSchema.parse(cliente),empresa:null,inventory:null,sulcos:{},medidas:{},createdAt:now};
@@ -49,7 +49,7 @@ export function etapaLiberada(c:Cadastro|null,etapa:Etapa){
  if(etapa==="empresa")return true;
  if(!c.empresa||!c.inventory)return false;
  if(etapa==="veiculos")return true;
- if(etapa==="pneus")return c.inventory.vehicles.length>0;
+ if(etapa==="pneus"||etapa==="motoristas")return c.inventory.vehicles.length>0;
  return c.inventory.vehicles.length>0&&c.inventory.tires.length>0;
 }
 export function proximaEtapa(c:Cadastro|null):Etapa{
