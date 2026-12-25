@@ -9,6 +9,8 @@ interface AuthContextValue {
   loading: boolean;
 }
 
+const supabaseConfigured = !!process.env.NEXT_PUBLIC_SUPABASE_URL && !!process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+
 const AuthContext = createContext<AuthContextValue>({ user: null, loading: true });
 
 /**
@@ -18,9 +20,12 @@ const AuthContext = createContext<AuthContextValue>({ user: null, loading: true 
  */
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(supabaseConfigured);
 
   useEffect(() => {
+    // Ambiente sem Supabase configurado (ex.: prévia de teste do Pneu IA):
+    // segue sem sessão em vez de quebrar a página inteira no navegador.
+    if (!supabaseConfigured) return;
     const supabase = createClient();
 
     supabase.auth.getSession().then(({ data }) => {
