@@ -16,7 +16,7 @@ export type Empresa=z.infer<typeof empresaSchema>;
 export type Cadastro={id:string;cliente:Cliente;empresa:Empresa|null;inventory:Inventory|null;sulcos:Record<string,number>;medidas?:Record<string,string>;createdAt:string};
 /** Sugestões; o cliente pode digitar outro valor. */
 export const segmentos=["Rodoviário","Urbano","Fora de estrada / mineração","Agrícola","Florestal","Distribuição / entregas"];
-export const medidasComuns=["295/80 R22,5","275/80 R22,5","215/75 R17,5","235/75 R17,5","275/70 R22,5","385/65 R22,5","11.00 R22"];
+export const medidasComuns=["295/80 R22,5","275/80 R22,5","315/80 R22,5","385/65 R22,5","275/70 R22,5","215/75 R17,5","235/75 R17,5","1000 R20","1100 R22"];
 export type Etapa="cliente"|"empresa"|"veiculos"|"pneus";
 export const etapas:{id:Etapa;label:string}[]=[{id:"cliente",label:"1. Cliente"},{id:"empresa",label:"2. Empresa"},{id:"veiculos",label:"3. Veículos"},{id:"pneus",label:"4. Pneus"}];
 
