@@ -6,7 +6,7 @@ const field='w-full rounded-lg border border-border bg-background p-2 text-foreg
 const today=()=>new Date().toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo'});
 export type NovoPneu={marca:string;modelo:string;medida:string;data:string;sulco:number;pneus:{fire:string;dot:string;serial:string}[];detalhe:DetalhePneu};
 
-/** Cadastro de pneus do Pneu IA: marca, modelo, desenho, medida, condição, vida, data de entrada e sulco. Banda só para recapado. */
+/** Cadastro de pneus do Pneu IA: marca, modelo, desenho, medida, condição, vida, data do registro e sulco. Banda só para recapado. */
 export function PneuForm({onSave}:{onSave:(p:NovoPneu)=>boolean}){
  const [vida,setVida]=useState(vidas[0]),[medida,setMedida]=useState(medidasComuns[0]),[quantidade,setQuantidade]=useState(1);
  const rec=recapado(vida);
@@ -21,9 +21,9 @@ export function PneuForm({onSave}:{onSave:(p:NovoPneu)=>boolean}){
    {medida==='outra'&&<label className="block text-sm">Qual medida?<input className={field} name="medidaOutra" required maxLength={60}/></label>}
    <label className="block text-sm">Condição<select className={field} name="condicao"><option>Novo</option><option>Em uso</option></select></label>
    <label className="block text-sm">Vida do pneu<select className={field} value={vida} onChange={e=>setVida(e.target.value)}>{vidas.map(x=><option key={x}>{x}</option>)}</select></label>
-   <label className="block text-sm">Data de entrada<input className={field} name="data" type="date" required defaultValue={today()}/></label>
+   <label className="block text-sm">Data do registro<input className={field} name="data" type="date" required defaultValue={today()}/></label>
    <label className="block text-sm">Altura do sulco (mm)<input className={field} name="sulco" type="number" step="0.1" min="0" max="50" required/></label>
-   <label className="block text-sm">Quantos pneus iguais a este<input className={field} type="number" min={1} max={100} value={quantidade} onChange={e=>setQuantidade(Math.max(1,Math.min(100,Number(e.target.value)||1)))}/></label>
+   <label className="block text-sm">Quantidade de pneus iguais<select className={field} value={quantidade} onChange={e=>setQuantidade(Number(e.target.value))}>{Array.from({length:20},(_,i)=>i+1).map(n=><option key={n} value={n}>{n} {n===1?"pneu":"pneus"}</option>)}</select></label>
   </div>
   <div className="space-y-2"><p className="text-sm font-semibold">Identificação de cada pneu</p><p className="text-xs text-muted-foreground">DOT e série são obrigatórios e não podem se repetir. Número de fogo é opcional.</p>{Array.from({length:quantidade},(_,i)=><div key={i} className="grid gap-2 rounded-lg border border-border p-2 md:grid-cols-3"><label className="block text-sm">DOT{quantidade>1?` · pneu ${i+1}`:''}<input className={field} name={'dot'+i} required maxLength={30}/></label><label className="block text-sm">Série<input className={field} name={'serial'+i} required maxLength={80}/></label><label className="block text-sm">Nº de fogo (opcional)<input className={field} name={'fire'+i} maxLength={30}/></label></div>)}</div>
   {rec&&<fieldset className="rounded-lg border border-border p-3"><legend className="px-1 text-sm font-semibold">Banda de rodagem (recapado)</legend><div className="grid gap-3 md:grid-cols-3">
