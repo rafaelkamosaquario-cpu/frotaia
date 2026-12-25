@@ -15,7 +15,12 @@ export type Empresa=z.infer<typeof empresaSchema>;
 /** medidas: medida do pneu por veículo (ex.: 295/80 R22,5), guardada à parte para não mudar o formato do inventário RodoCore. */
 /** Engate de semirreboque: enquanto aberto, o semirreboque usa o KM do caminhão. */
 export type Engate={id:string;reboqueId:string;tratorId:string;inicio:string;kmInicio:number;fim?:string;kmFim?:number};
-export type Cadastro={id:string;cliente:Cliente;empresa:Empresa|null;inventory:Inventory|null;sulcos:Record<string,number>;medidas?:Record<string,string>;kms?:Record<string,number>;engates?:Engate[];createdAt:string};
+/** Campos do pneu que o módulo da RodoCore usa além do inventário (tireCases): condição, vida, banda, custo, meta de KM e sulcos. */
+export type DetalhePneu={condicao:"Novo"|"Recapado";vida:string;bandaMarca:string;bandaModelo:string;custo:number|null;kmEsperado:number|null;sulcoNovo:number|null;sulcoRetirada:number|null};
+export const vidas=["Novo (1ª vida)","2ª vida · 1ª recapagem","3ª vida · 2ª recapagem","4ª vida · 3ª recapagem","5ª vida · 4ª recapagem"];
+/** O inventário RodoCore aceita só Novo, 1ª e 2ª recapagem ou Outra. */
+export function vidaInventario(vida:string):"Novo"|"1ª recapagem"|"2ª recapagem"|"Outra"{return vida===vidas[0]?"Novo":vida===vidas[1]?"1ª recapagem":vida===vidas[2]?"2ª recapagem":"Outra";}
+export type Cadastro={id:string;cliente:Cliente;empresa:Empresa|null;inventory:Inventory|null;sulcos:Record<string,number>;medidas?:Record<string,string>;kms?:Record<string,number>;engates?:Engate[];detalhes?:Record<string,DetalhePneu>;createdAt:string};
 /** Sugestões; o cliente pode digitar outro valor. */
 export const segmentos=["Rodoviário","Urbano","Fora de estrada / mineração","Agrícola","Florestal","Distribuição / entregas"];
 export const medidasComuns=["295/80 R22,5","275/80 R22,5","315/80 R22,5","385/65 R22,5","275/70 R22,5","215/75 R17,5","235/75 R17,5","1000 R20","1100 R22"];
