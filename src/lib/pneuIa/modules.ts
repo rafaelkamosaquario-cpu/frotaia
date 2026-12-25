@@ -25,7 +25,7 @@ export const pneuIaModules: PneuIaModule[] = [
   },
   {
     id: "alertas",
-    title: "Alertas de calibragem",
+    title: "Rotinas (calibragem e preventivas)",
     summary: "Lembrete ao motorista e confirmação com foto da nota e km.",
     status: "parcial",
     ready: ["Plano por caminhão (calibragem, rodízio, prazo de resposta)", "Textos prontos para motorista e proprietário", "Registro manual de envio e resposta"],
@@ -52,7 +52,7 @@ export const pneuIaModules: PneuIaModule[] = [
   },
   {
     id: "estoque",
-    title: "Estoque por foto de nota",
+    title: "Estoque de pneus",
     summary: "Entrada de pneu novo e recapado a partir da foto da nota.",
     status: "planejado",
     ready: ["Inventário de pneus por cliente (mapeamento)"],

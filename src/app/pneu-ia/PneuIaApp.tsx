@@ -1,8 +1,12 @@
 'use client';
 import { useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
-import { pneuIaModules, scrapLoss, statusLabel, type PneuIaModule } from '@/lib/pneuIa/modules';
+import { pneuIaModules, scrapLoss, statusLabel } from '@/lib/pneuIa/modules';
 import styles from './pneuIa.module.css';
+import { Rotinas, Ocorrencias, Estoque, TrocaPneu, Sucata } from './OperacaoPneuIa';
+
+const abas: [string, string][] = [['cadastro', 'Cadastro'], ['painel', 'Visão geral'], ['rotinas', 'Rotinas'], ['ocorrencias', 'Ocorrências'], ['estoque', 'Estoque de pneus'], ['troca', 'Troca de pneu'], ['sucata', 'Análise de sucata']];
+const abaDoModulo: Record<string, string> = { pneus: 'cadastro', alertas: 'rotinas' };
 
 const CadastroPneuIa = dynamic(() => import('./CadastroPneuIa'), { ssr: false, loading: () => <p>Carregando cadastro…</p> });
 const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -10,7 +14,6 @@ type Tab = 'painel' | 'pneus' | 'sucata' | string;
 
 export function PneuIaApp() {
   const [tab, setTab] = useState<Tab>('cadastro');
-  const current = pneuIaModules.find((m) => m.id === tab);
   return (
     <div className={styles.app}>
       <header className={styles.top}>
@@ -22,14 +25,16 @@ export function PneuIaApp() {
         <div className={styles.mode}><span className={styles.demo}>Prévia · cadastro salvo só neste navegador</span></div>
       </header>
       <nav className={styles.tabs} aria-label="Módulos do Pneu IA">
-        <button aria-pressed={tab === 'cadastro'} onClick={() => setTab('cadastro')}>Cadastro</button>
-        <button aria-pressed={tab === 'painel'} onClick={() => setTab('painel')}>Visão geral</button>
-        {pneuIaModules.filter((m) => m.id !== 'pneus').map((m) => <button key={m.id} aria-pressed={tab === m.id} onClick={() => setTab(m.id)}>{m.title}</button>)}
+        {abas.map(([id, label]) => <button key={id} aria-pressed={tab === id} onClick={() => setTab(id)}>{label}</button>)}
       </nav>
       <main className={styles.main}>
         {tab === 'painel' && <Overview open={setTab} />}
         {tab === 'cadastro' && <CadastroPneuIa />}
-        {current && current.id !== 'pneus' && <ModuleView module={current} />}
+        {tab === 'rotinas' && <Rotinas />}
+        {tab === 'ocorrencias' && <Ocorrencias />}
+        {tab === 'estoque' && <Estoque />}
+        {tab === 'troca' && <TrocaPneu />}
+        {tab === 'sucata' && <Sucata><ScrapCalculator /></Sucata>}
       </main>
       <footer className={styles.footer}>Versão de teste · nenhum envio automático ativo · Z-API e n8n entram nas próximas etapas.</footer>
     </div>
@@ -58,7 +63,7 @@ function Overview({ open }: { open: (t: Tab) => void }) {
       <h2 className={styles.h2}>Módulos</h2>
       <div className={styles.grid}>
         {pneuIaModules.map((m) => (
-          <button key={m.id} className={styles.card} onClick={() => open(m.id === 'pneus' ? 'cadastro' : m.id)}>
+          <button key={m.id} className={styles.card} onClick={() => open(abaDoModulo[m.id] ?? m.id)}>
             <span className={styles[m.status]}>{statusLabel[m.status]}</span>
             <strong>{m.title}</strong>
             <small>{m.summary}</small>
@@ -66,22 +71,6 @@ function Overview({ open }: { open: (t: Tab) => void }) {
         ))}
       </div>
     </>
-  );
-}
-
-function ModuleView({ module: m }: { module: PneuIaModule }) {
-  return (
-    <section className={styles.box}>
-      <span className={styles[m.status]}>{statusLabel[m.status]}</span>
-      <h2 className={styles.h2}>{m.title}</h2>
-      <p>{m.summary}</p>
-      <div className={styles.cols}>
-        <div><h3>Já existe no módulo de pneus</h3><ul>{m.ready.map((x) => <li key={x}>{x}</li>)}</ul></div>
-        <div><h3>Falta construir</h3><ul>{m.missing.map((x) => <li key={x}>{x}</li>)}</ul></div>
-        {m.integrations.length > 0 && <div><h3>Integrações</h3><ul>{m.integrations.map((x) => <li key={x}>{x}</li>)}</ul></div>}
-      </div>
-      {m.id === 'sucata' && <ScrapCalculator />}
-    </section>
   );
 }
 
