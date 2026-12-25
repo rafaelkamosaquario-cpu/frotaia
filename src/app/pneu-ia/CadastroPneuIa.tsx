@@ -2,8 +2,9 @@
 import {useState,type FormEvent} from 'react';
 import {applyCommand,configurationOf,emptyInventory} from '@/lib/frota/tireInventory';
 import {VeiculoForm} from './VeiculoForm';
+import {PneuForm} from './PneuForm';
 import {VehicleMap} from '@/app/frota/pneus/mapeamento/VehicleMap';
-import {carregarCadastros,comEmpresa,etapaLiberada,etapas,novoCadastro,proximaEtapa,salvarCadastros,clienteSchema,situacoesPneu,vidas,vidaInventario,type DetalhePneu,segmentos,medidasComuns,rebocado,engateAtivo,kmDoVeiculo,kmRodadoReboque,vincular,desvincular,atualizarKm,type Cadastro,type Etapa} from '@/lib/pneuIa/cadastro';
+import {carregarCadastros,comEmpresa,etapaLiberada,etapas,novoCadastro,proximaEtapa,salvarCadastros,clienteSchema,vidaInventario,dotSerieRepetido,segmentos,rebocado,engateAtivo,kmDoVeiculo,kmRodadoReboque,vincular,desvincular,atualizarKm,type Cadastro,type Etapa} from '@/lib/pneuIa/cadastro';
 
 const box='rounded-xl border border-border bg-surface p-4 space-y-3';
 const field='w-full rounded-lg border border-border bg-background p-2 text-foreground';
@@ -21,7 +22,7 @@ const exemplo:Cadastro={id:'exemplo',cliente:{nome:'Cliente de exemplo',document
 /** Cadastro do Pneu IA. Prévia: grava só neste navegador, nada vai para o banco. Carregado só no navegador (ssr:false). */
 export default function CadastroPneuIa(){
  const [list,setList]=useState<Cadastro[]>(()=>carregarCadastros(window.localStorage)),[id,setId]=useState(()=>list[0]?.id??''),[etapa,setEtapa]=useState<Etapa>(()=>proximaEtapa(list[0]??null));
- const [msg,setMsg]=useState(''),[reboqueSel,setReboqueSel]=useState(''),[quantity,setQuantity]=useState(1),[vehicleId,setVehicleId]=useState(''),[tireId,setTireId]=useState('');
+ const [msg,setMsg]=useState(''),[reboqueSel,setReboqueSel]=useState(''),[vehicleId,setVehicleId]=useState(''),[tireId,setTireId]=useState('');
  const atual=list.find(c=>c.id===id)??null,inv=atual?.inventory??null;
  const leitura=etapa!=='cliente'&&(!atual||!etapaLiberada(atual,etapa));
  const vw=leitura?exemplo:atual,vwInv=vw?.inventory??null;
@@ -31,7 +32,7 @@ export default function CadastroPneuIa(){
  function tentar(fn:()=>void){try{fn();}catch(e){const m=e instanceof Error?e.message:'Não foi possível salvar.';setMsg(m.startsWith('[')?'Confira os campos obrigatórios.':m);}}
  const form=(e:FormEvent<HTMLFormElement>)=>{e.preventDefault();return new FormData(e.currentTarget);};
  const veiculo=vwInv?.vehicles.find(v=>v.id===vehicleId);
- const estoque=vwInv?.tires.filter(t=>t.status==='estoque')??[];
+ const estoque=vwInv?.tires.filter(t=>t.status==='estoque')??[]; // pneus ainda não montados
  function montar(position:string){
   if(!atual||!inv||!veiculo)return;
   const t=inv.tires.find(t=>t.id===tireId);if(!t){setMsg('Escolha primeiro um pneu do estoque, depois clique na posição.');return;}
@@ -71,26 +72,11 @@ export default function CadastroPneuIa(){
   </section>}
 
   {etapa==='pneus'&&vw&&vwInv&&<>
-   <details className={box} open={vwInv.tires.length===0}><summary className="cursor-pointer text-lg font-semibold">4. Cadastro de pneus (estoque)</summary>
-    <form className="space-y-3" onSubmit={e=>{const f=form(e);tentar(()=>{const num=(k:string)=>str(f,k)===''?null:Number(str(f,k));const vida=str(f,'vida');const tires=Array.from({length:quantity},(_,i)=>({fire:str(f,'fire'+i),dot:str(f,'dot'+i),serial:str(f,'serial'+i),marked:false}));const before=new Set(vwInv.tires.map(t=>t.id));const next=applyCommand(vwInv,{type:'batch',date:str(f,'date'),product:{brand:str(f,'brand'),model:str(f,'model'),size:str(f,'size'),tread:[str(f,'bandaMarca'),str(f,'bandaModelo')].filter(Boolean).join(' '),life:vidaInventario(vida)}, tires});const novos=next.tires.filter(t=>!before.has(t.id));const sulcos={...vw.sulcos},detalhes={...vw.detalhes};const d:DetalhePneu={situacao:(situacoesPneu as readonly string[]).includes(str(f,'situacao'))?str(f,'situacao') as DetalhePneu['situacao']:undefined,condicao:str(f,'condicao')==='Recapado'?'Recapado':'Novo',vida,bandaMarca:str(f,'bandaMarca'),bandaModelo:str(f,'bandaModelo'),custo:num('custo'),kmEsperado:num('kmEsperado'),sulcoNovo:num('sulcoNovo'),sulcoRetirada:num('sulcoRetirada')};novos.forEach((t,i)=>{detalhes[t.id]=d;const v=Number(str(f,'sulco'+i));if(str(f,'sulco'+i)!==''&&Number.isFinite(v))sulcos[t.id]=v;});gravar({...vw,inventory:next,sulcos,detalhes},`${novos.length} pneu(s) cadastrados no estoque. Depois vincule no Mapeamento.`);setQuantity(1);});}}>
-     <h3 className="font-semibold">Produto</h3>
-     <div className="grid gap-3 md:grid-cols-3"><Input name="brand" label="Marca" required/><Input name="model" label="Modelo / desenho" required/><label className="block text-sm">Medida<input className={field} name="size" required list="pneu-ia-medidas" maxLength={60} placeholder="295/80 R22,5 ou outra"/><datalist id="pneu-ia-medidas">{medidasComuns.map(x=><option key={x} value={x}/>)}</datalist></label>
-      <label className="block text-sm">Situação<select name="situacao" className={field}>{situacoesPneu.map(x=><option key={x}>{x}</option>)}</select></label><label className="block text-sm">Condição<select name="condicao" className={field}><option>Novo</option><option>Recapado</option></select></label>
-      <label className="block text-sm">Vida do pneu<select name="vida" className={field}>{vidas.map(x=><option key={x}>{x}</option>)}</select></label>
-      <Input name="date" label="Data de entrada" type="date" required defaultValue={today()}/></div>
-     <h3 className="font-semibold">Banda de rodagem (recapado)</h3>
-     <div className="grid gap-3 md:grid-cols-3"><Input name="bandaMarca" label="Marca da banda"/><Input name="bandaModelo" label="Modelo / desenho da banda"/></div>
-     <h3 className="font-semibold">Custo e vida útil</h3>
-     <div className="grid gap-3 md:grid-cols-4"><Input name="custo" label="Custo por pneu (R$)" type="number" step="0.01"/><Input name="kmEsperado" label="KM esperado nesta vida" type="number"/><Input name="sulcoNovo" label="Sulco novo (mm)" type="number" step="0.1"/><Input name="sulcoRetirada" label="Sulco de retirada (mm)" type="number" step="0.1"/></div>
-     <label className="block max-w-xs text-sm">Quantidade<input className={field} type="number" min={1} max={100} value={quantity} onChange={e=>setQuantity(Math.max(1,Math.min(100,Number(e.target.value)||1)))}/></label>
-     <h3 className="font-semibold">Identificação de cada pneu</h3>
-     <p className="text-sm text-muted-foreground">Fogo em branco gera a sequência automática. DOT, série e sulco vw podem ficar para depois.</p>
-     {Array.from({length:quantity},(_,i)=><div className="grid gap-2 rounded-lg border border-border p-3 md:grid-cols-4" key={i}><Input name={'fire'+i} label={`Pneu ${i+1} · nº de fogo`}/><Input name={'dot'+i} label="DOT"/><Input name={'serial'+i} label="Série"/><Input name={'sulco'+i} label="Sulco vw (mm)" type="number" step="0.1"/></div>)}
-     <button className={primary}>Cadastrar no estoque</button>
-    </form>
-   </details>
+   <section className={box}><h2 className="text-lg font-semibold">4. Cadastro de pneus</h2><p className="text-sm text-muted-foreground">Cadastre todos os pneus do cliente. Onde cada um vai (veículo ou estoque) se define no Mapeamento.</p>
+    <PneuForm onSave={p=>{let ok=false;const rep=dotSerieRepetido(vwInv.tires,p.pneus);if(rep){setMsg(rep);return false;}tentar(()=>{const before=new Set(vwInv.tires.map(t=>t.id));const next=applyCommand(vwInv,{type:'batch',date:p.data,product:{brand:p.marca,model:p.modelo,size:p.medida,tread:[p.detalhe.desenho,p.detalhe.bandaMarca,p.detalhe.bandaDesenho].filter(Boolean).join(' · '),life:vidaInventario(p.detalhe.vida)},tires:p.pneus.map(x=>({...x,marked:!!x.fire}))});const novos=next.tires.filter(t=>!before.has(t.id));const sulcos={...vw.sulcos},detalhes={...vw.detalhes};novos.forEach(t=>{sulcos[t.id]=p.sulco;detalhes[t.id]=p.detalhe;});gravar({...vw,inventory:next,sulcos,detalhes},`${novos.length} pneu(s) cadastrado(s).`);ok=true;});return ok;}}/>
+   </section>
    <section className={box}><h2 className="text-lg font-semibold">Pneus cadastrados ({vwInv.tires.length})</h2>
-    {vwInv.tires.length?<div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr><th className="p-2">Fogo</th><th className="p-2">Pneu</th><th className="p-2">DOT</th><th className="p-2">Série</th><th className="p-2">Situação</th><th className="p-2">Vida</th><th className="p-2">Banda</th><th className="p-2">Custo</th><th className="p-2">Sulco</th><th className="p-2">Situação</th></tr></thead><tbody>{vwInv.tires.map(t=><tr key={t.id} className="border-t border-border"><td className="p-2">{t.fire}</td><td className="p-2">{t.brand} {t.model} · {t.size} · {vw.detalhes?.[t.id]?.condicao??(t.life==='Novo'?'Novo':'Recapado')}</td><td className="p-2">{t.dot||'Pendente'}</td><td className="p-2">{t.serial||'Pendente'}</td><td className="p-2">{vw.detalhes?.[t.id]?.situacao??'—'}</td><td className="p-2">{vw.detalhes?.[t.id]?.vida??t.life}</td><td className="p-2">{t.tread||'—'}</td><td className="p-2">{vw.detalhes?.[t.id]?.custo!=null?vw.detalhes[t.id].custo!.toLocaleString('pt-BR',{style:'currency',currency:'BRL'}):'—'}</td><td className="p-2">{vw.sulcos[t.id]!==undefined?vw.sulcos[t.id]+' mm':'—'}</td><td className="p-2">{t.status==='montado'?`${vwInv.vehicles.find(v=>v.id===t.vehicleId)?.plate} · ${t.position}`:t.status}</td></tr>)}</tbody></table></div>:<p className="text-sm">Nenhum pneu ainda. Cadastre o primeiro lote acima.</p>}
+    {vwInv.tires.length?<div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr><th className="p-2">Fogo</th><th className="p-2">DOT</th><th className="p-2">Série</th><th className="p-2">Pneu</th><th className="p-2">Medida</th><th className="p-2">Condição</th><th className="p-2">Vida</th><th className="p-2">Banda</th><th className="p-2">Sulco</th><th className="p-2">Onde está</th></tr></thead><tbody>{vwInv.tires.map(t=>{const d=vw.detalhes?.[t.id];return <tr key={t.id} className="border-t border-border"><td className="p-2">{t.marked?t.fire:'—'}</td><td className="p-2">{t.dot}</td><td className="p-2">{t.serial}</td><td className="p-2">{t.brand} {t.model}{d?.desenho?` · ${d.desenho}`:''}</td><td className="p-2">{t.size}</td><td className="p-2">{d?.condicao??'—'}</td><td className="p-2">{d?.vida??t.life}</td><td className="p-2">{d?.bandaMarca?[d.bandaMarca,d.bandaDesenho,d.sulcoBanda!=null?d.sulcoBanda+' mm':''].filter(Boolean).join(' · '):'—'}</td><td className="p-2">{vw.sulcos[t.id]!==undefined?vw.sulcos[t.id]+' mm':'—'}</td><td className="p-2">{t.status==='montado'?`${vwInv.vehicles.find(v=>v.id===t.vehicleId)?.plate} · ${t.position}`:d?.emEstoque?'Estoque':'A definir no mapeamento'}</td></tr>;})}</tbody></table></div>:<p className="text-sm">Nenhum pneu ainda. Cadastre o primeiro lote acima.</p>}
     {vwInv.tires.length>0&&<button className={primary} onClick={()=>setEtapa('mapeamento')}>Seguir para o mapeamento</button>}
    </section>
   </>}
@@ -104,6 +90,10 @@ export default function CadastroPneuIa(){
    </section>
   </>}
 
+  {etapa==='mapeamento'&&vw&&vwInv&&<section className={box}><h2 className="text-lg font-semibold">Estoque</h2><p className="text-sm text-muted-foreground">Pneus que não vão para veículo agora: marque como estoque.</p>
+   {vwInv.tires.filter(t=>t.status!=='montado').map(t=>{const d=vw.detalhes?.[t.id];return <div key={t.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-2 text-sm"><span>DOT {t.dot} · série {t.serial} · {t.brand} {t.model} · {t.size} · {d?.emEstoque?'Em estoque':'A definir'}</span><button className={button} onClick={()=>gravar({...vw,detalhes:{...vw.detalhes,[t.id]:{...(d??{condicao:'Novo',vida:t.life,desenho:''}),emEstoque:!d?.emEstoque}}},d?.emEstoque?'Pneu tirado do estoque.':'Pneu marcado como estoque.')}>{d?.emEstoque?'Tirar do estoque':'Marcar como estoque'}</button></div>;})}
+   {!vwInv.tires.some(t=>t.status!=='montado')&&<p className="text-sm">Todos os pneus estão nos veículos.</p>}
+  </section>}
   {etapa==='acoplamento'&&vw&&vwInv&&<section className={box}>
    <h2 className="text-lg font-semibold">6. Acoplamento · engates e desengates</h2>
    {(()=>{const vs=vwInv.vehicles,at=vs.filter(v=>engateAtivo(vw,v.id)),des=vs.filter(v=>!engateAtivo(vw,v.id)&&(rebocado(v)||configurationOf(v).kind==='cavalo'));return <div className="grid gap-3 md:grid-cols-3">{([['Veículos cadastrados',vs],['Veículos atrelados',at],['Veículos desengatados',des]] as const).map(([l,list])=><div key={l} className="rounded-lg border border-border p-3"><div className="text-sm">{l}</div><strong className="text-2xl">{list.length}</strong><p className="text-xs text-muted-foreground">{list.map(v=>v.plate).join(', ')||'—'}</p></div>)}</div>;})()}

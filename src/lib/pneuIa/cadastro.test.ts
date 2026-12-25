@@ -1,6 +1,6 @@
 import {describe,expect,it} from "vitest";
 import {applyCommand} from "@/lib/frota/tireInventory";
-import {comEmpresa,etapaLiberada,novoCadastro,proximaEtapa,carregarCadastros,atualizarKm,vincular,desvincular,kmDoVeiculo,kmRodadoReboque} from "./cadastro";
+import {comEmpresa,etapaLiberada,novoCadastro,proximaEtapa,carregarCadastros,dotSerieRepetido,atualizarKm,vincular,desvincular,kmDoVeiculo,kmRodadoReboque} from "./cadastro";
 
 const cliente={nome:"João Exemplo",documento:"",whatsapp:"41999990000",email:""};
 const empresa={razaoSocial:"Transportes Exemplo",segmento:"Rodoviário",cnpj:"",endereco:"Rua A",cidade:"Araucária",uf:"PR",telefone:""};
@@ -46,5 +46,13 @@ describe("semirreboque e KM",()=>{
   expect(kmDoVeiculo(c,r).km).toBeNull();
   expect(kmRodadoReboque(c,r.id)).toBe(1500);
   expect(()=>atualizarKm(c,t.id,90000)).toThrow();
+ });
+});
+
+describe("DOT e série",()=>{
+ it("bloqueia DOT + série repetidos",()=>{
+  expect(dotSerieRepetido([{dot:"2624",serial:"A1"}],[{dot:"2624",serial:"a1"}])).toMatch(/já está cadastrado/);
+  expect(dotSerieRepetido([],[{dot:"2624",serial:"A1"},{dot:"2624",serial:"A1"}])).toMatch(/já está/);
+  expect(dotSerieRepetido([{dot:"2624",serial:"A1"}],[{dot:"2624",serial:"A2"}])).toBeNull();
  });
 });

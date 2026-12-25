@@ -16,9 +16,10 @@ export type Empresa=z.infer<typeof empresaSchema>;
 /** Engate de semirreboque: enquanto aberto, o semirreboque usa o KM do caminhão. */
 export type Engate={id:string;reboqueId:string;tratorId:string;inicio:string;kmInicio:number;fim?:string;kmFim?:number};
 /** Campos do pneu que o módulo da RodoCore usa além do inventário (tireCases): condição, vida, banda, custo, meta de KM e sulcos. */
-export const situacoesPneu=["Novo","Em uso","Em estoque"] as const;
-export type DetalhePneu={situacao?:(typeof situacoesPneu)[number];condicao:"Novo"|"Recapado";vida:string;bandaMarca:string;bandaModelo:string;custo:number|null;kmEsperado:number|null;sulcoNovo:number|null;sulcoRetirada:number|null};
-export const vidas=["Novo (1ª vida)","2ª vida · 1ª recapagem","3ª vida · 2ª recapagem","4ª vida · 3ª recapagem","5ª vida · 4ª recapagem"];
+/** Dados do pneu além do inventário RodoCore. Banda só quando recapado (2ª vida em diante). emEstoque é marcado no Mapeamento. */
+export type DetalhePneu={condicao:"Novo"|"Em uso";vida:string;desenho:string;bandaMarca?:string;bandaDesenho?:string;sulcoBanda?:number|null;emEstoque?:boolean};
+export const vidas=["1ª vida · novo","2ª vida · recapado","3ª vida · recapado","4ª vida · recapado","5ª vida · recapado"];
+export const recapado=(vida:string)=>vida!==vidas[0];
 /** O inventário RodoCore aceita só Novo, 1ª e 2ª recapagem ou Outra. */
 export function vidaInventario(vida:string):"Novo"|"1ª recapagem"|"2ª recapagem"|"Outra"{return vida===vidas[0]?"Novo":vida===vidas[1]?"1ª recapagem":vida===vidas[2]?"2ª recapagem":"Outra";}
 export type Cadastro={id:string;cliente:Cliente;empresa:Empresa|null;inventory:Inventory|null;sulcos:Record<string,number>;medidas?:Record<string,string>;kms?:Record<string,number>;engates?:Engate[];detalhes?:Record<string,DetalhePneu>;createdAt:string};
@@ -94,4 +95,12 @@ export function atualizarKm(c:Cadastro,veiculoId:string,km:number):Cadastro{
  if(!Number.isFinite(km)||km<0||km>10000000)throw Error("KM inválido.");
  const atual=c.kms?.[veiculoId];if(atual!==undefined&&km<atual)throw Error("O KM não pode ser menor que o último informado.");
  return {...c,kms:{...c.kms,[veiculoId]:km}};
+}
+
+/** DOT + série identificam o pneu: não podem se repetir no cadastro nem no mesmo lote. */
+export function dotSerieRepetido(existentes:{dot:string;serial:string}[],novos:{dot:string;serial:string}[]):string|null{
+ const chave=(t:{dot:string;serial:string})=>`${t.dot.trim().toUpperCase()}|${t.serial.trim().toUpperCase()}`;
+ const vistos=new Set(existentes.filter(t=>t.dot&&t.serial).map(chave));
+ for(const t of novos){const k=chave(t);if(vistos.has(k))return `DOT ${t.dot} com série ${t.serial} já está cadastrado.`;vistos.add(k);}
+ return null;
 }
