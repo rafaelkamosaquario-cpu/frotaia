@@ -24,6 +24,10 @@ export type Cadastro={id:string;cliente:Cliente;empresa:Empresa|null;inventory:I
 /** Sugestões; o cliente pode digitar outro valor. */
 export const segmentos=["Rodoviário","Urbano","Fora de estrada / mineração","Agrícola","Florestal","Distribuição / entregas"];
 export const medidasComuns=["295/80 R22,5","275/80 R22,5","315/80 R22,5","385/65 R22,5","275/70 R22,5","215/75 R17,5","235/75 R17,5","1000 R20","1100 R22"];
+/** Sugestões para o cadastro de veículos; sempre dá para digitar outro valor. */
+export const marcasCaminhao=["Volvo","Scania","Mercedes-Benz","DAF","Iveco","Volkswagen","Ford","International"];
+export const marcasImplemento=["Randon","Librelato","Facchini","Guerra","Noma","Rodofort","Pastre","Rossetti","Recrusul","Truckvan"];
+export const tiposImplemento=["Carreta LS","Bitrem","Rodotrem","Vanderleia","Sider","Graneleira","Baú","Baú frigorífico","Tanque","Basculante","Porta-contêiner","Prancha","Florestal","Canavieira","Cegonheira"];
 export type Etapa="cliente"|"empresa"|"veiculos"|"pneus"|"mapeamento";
 export const etapas:{id:Etapa;label:string}[]=[{id:"cliente",label:"1. Cliente"},{id:"empresa",label:"2. Empresa"},{id:"veiculos",label:"3. Veículos"},{id:"pneus",label:"4. Pneus"},{id:"mapeamento",label:"5. Mapeamento"}];
 
@@ -75,7 +79,7 @@ export function vincular(c:Cadastro,reboqueId:string,tratorId:string,data:string
  const vs=c.inventory?.vehicles??[],r=vs.find(v=>v.id===reboqueId),t=vs.find(v=>v.id===tratorId);
  if(!r||!t)throw Error("Veículo não encontrado.");
  if(!rebocado(r))throw Error("Escolha um semirreboque, reboque ou dolly para engatar.");
- if(rebocado(t))throw Error("O veículo trator precisa ser cavalo ou caminhão.");
+ if(configurationOf(t).kind!=="cavalo")throw Error("Só veículo quinta roda (cavalo mecânico) pode atrelar semirreboque. Chassi não atrela.");
  if(engateAtivo(c,reboqueId))throw Error("Este semirreboque já está engatado. Desvincule antes.");
  const km=c.kms?.[tratorId];if(km===undefined)throw Error("Informe o KM atual do caminhão antes de engatar.");
  return {...c,engates:[...(c.engates??[]),{id:crypto.randomUUID(),reboqueId,tratorId,inicio:data,kmInicio:km}]};
