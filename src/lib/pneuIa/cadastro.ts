@@ -22,7 +22,8 @@ export const vidas=["1ª vida · novo","2ª vida · recapado","3ª vida · recap
 export const recapado=(vida:string)=>vida!==vidas[0];
 /** O inventário RodoCore aceita só Novo, 1ª e 2ª recapagem ou Outra. */
 export function vidaInventario(vida:string):"Novo"|"1ª recapagem"|"2ª recapagem"|"Outra"{return vida===vidas[0]?"Novo":vida===vidas[1]?"1ª recapagem":vida===vidas[2]?"2ª recapagem":"Outra";}
-export type Cadastro={id:string;cliente:Cliente;empresa:Empresa|null;inventory:Inventory|null;sulcos:Record<string,number>;medidas?:Record<string,string>;kms?:Record<string,number>;engates?:Engate[];detalhes?:Record<string,DetalhePneu>;createdAt:string};
+export type Motorista={id:string;nome:string;telefone:string};
+export type Cadastro={id:string;cliente:Cliente;empresa:Empresa|null;inventory:Inventory|null;sulcos:Record<string,number>;medidas?:Record<string,string>;kms?:Record<string,number>;engates?:Engate[];detalhes?:Record<string,DetalhePneu>;motoristas?:Motorista[];createdAt:string};
 /** Sugestões; o cliente pode digitar outro valor. */
 export const segmentos=["Rodoviário","Urbano","Fora de estrada / mineração","Agrícola","Florestal","Distribuição / entregas"];
 export const medidasComuns=["295/80 R22,5","275/80 R22,5","315/80 R22,5","385/65 R22,5","275/70 R22,5","215/75 R17,5","235/75 R17,5","1000 R20","1100 R22"];
