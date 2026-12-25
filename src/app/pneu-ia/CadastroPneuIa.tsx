@@ -57,13 +57,13 @@ export default function CadastroPneuIa(){
   </form>}
 
   {etapa==='empresa'&&vw&&<form key={'e'+id} className={box} onSubmit={e=>{const f=form(e);tentar(()=>gravar(comEmpresa(vw,{razaoSocial:str(f,'razaoSocial'),segmento:str(f,'segmento'),cnpj:str(f,'cnpj'),endereco:str(f,'endereco'),cidade:str(f,'cidade'),uf:str(f,'uf').toUpperCase(),telefone:str(f,'telefone')}),'Empresa salva. Agora os veículos.','veiculos'));}}>
-   <h2 className="text-lg font-semibold">2. Dados da empresa</h2><p className="text-sm text-muted-foreground">Cliente: {vw.cliente.nome}</p>
+   <h2 className="text-lg font-semibold">2. Dados da empresa</h2><p className="text-sm text-muted-foreground">{leitura?'Modo prévia: sem cliente cadastrado, só para ver os campos.':`Cliente: ${vw.cliente.nome}`}</p>
    <div className="grid gap-3 md:grid-cols-2"><Input name="razaoSocial" label="Razão social / nome" required defaultValue={vw.empresa?.razaoSocial}/><label className="block text-sm">Segmento (escolha ou digite outro)<input className={field} name="segmento" list="pneu-ia-segmentos" required maxLength={160} defaultValue={vw.empresa?.segmento??''} placeholder="Rodoviário, urbano…"/><datalist id="pneu-ia-segmentos">{segmentos.map(x=><option key={x} value={x}/>)}</datalist></label><Input name="cnpj" label="CNPJ" defaultValue={vw.empresa?.cnpj}/><Input name="endereco" label="Endereço" defaultValue={vw.empresa?.endereco}/><Input name="cidade" label="Cidade" defaultValue={vw.empresa?.cidade}/><Input name="uf" label="UF" defaultValue={vw.empresa?.uf}/><Input name="telefone" label="Telefone" defaultValue={vw.empresa?.telefone}/></div>
    <button className={primary}>Salvar empresa e seguir</button>
   </form>}
 
   {etapa==='veiculos'&&vw&&vwInv&&<section className={box}>
-   <h2 className="text-lg font-semibold">3. Veículos e implementos</h2><p className="text-sm text-muted-foreground">{vw.empresa?.razaoSocial}{vw.empresa?.segmento?` · ${vw.empresa.segmento}`:""} · {vwInv.vehicles.length} cadastrado(s). Mesma configuração por eixo do mapeamento RodoCore.</p>
+   <h2 className="text-lg font-semibold">3. Veículos (caminhão e semirreboque)</h2><p className="text-sm text-muted-foreground">{leitura?"Modo prévia: sem empresa cadastrada, só para ver os campos.":`Empresa: ${vw.empresa?.razaoSocial}${vw.empresa?.segmento?` (${vw.empresa.segmento})`:""} · ${vwInv.vehicles.length?vwInv.vehicles.length+" veículo(s) cadastrado(s)":"nenhum veículo cadastrado ainda"}.`}</p>
    <div className="grid gap-3 md:grid-cols-2">
     <label className="block text-sm">KM vw do caminhão / cavalo<input className={field} type="number" min="0" max="10000000" value={kmNovo} onChange={e=>setKmNovo(e.target.value)} placeholder="Semirreboque não tem KM próprio"/></label>
     <label className="block text-sm">Medida do pneu usada neste veículo<input className={field} value={medida} onChange={e=>setMedida(e.target.value)} maxLength={60} list="pneu-ia-medidas" placeholder="Escolha abaixo ou digite outra"/><datalist id="pneu-ia-medidas">{medidasComuns.map(x=><option key={x} value={x}/>)}</datalist></label>
