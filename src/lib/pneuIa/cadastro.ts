@@ -17,13 +17,17 @@ export type Empresa=z.infer<typeof empresaSchema>;
 export type Engate={id:string;reboqueId:string;tratorId:string;inicio:string;kmInicio:number;fim?:string;kmFim?:number};
 /** Campos do pneu que o módulo da RodoCore usa além do inventário (tireCases): condição, vida, banda, custo, meta de KM e sulcos. */
 /** Dados do pneu além do inventário RodoCore. Banda só quando recapado (2ª vida em diante). emEstoque é marcado no Mapeamento. */
-export type DetalhePneu={condicao:"Novo"|"Em uso";vida:string;desenho:string;bandaMarca?:string;bandaDesenho?:string;sulcoBanda?:number|null;emEstoque?:boolean};
+export const condicoes=["Novo","Em uso","Recapado","Recapado em uso"] as const;
+export type DetalhePneu={condicao:(typeof condicoes)[number];vida:string;desenho:string;bandaMarca?:string;bandaDesenho?:string;sulcoBanda?:number|null;emEstoque?:boolean;fotoPneu?:string};
 export const vidas=["1ª vida · novo","2ª vida · recapado","3ª vida · recapado","4ª vida · recapado","5ª vida · recapado"];
 export const recapado=(vida:string)=>vida!==vidas[0];
 /** O inventário RodoCore aceita só Novo, 1ª e 2ª recapagem ou Outra. */
 export function vidaInventario(vida:string):"Novo"|"1ª recapagem"|"2ª recapagem"|"Outra"{return vida===vidas[0]?"Novo":vida===vidas[1]?"1ª recapagem":vida===vidas[2]?"2ª recapagem":"Outra";}
-export type Motorista={id:string;nome:string;telefone:string};
-export type Cadastro={id:string;cliente:Cliente;empresa:Empresa|null;inventory:Inventory|null;sulcos:Record<string,number>;medidas?:Record<string,string>;kms?:Record<string,number>;engates?:Engate[];detalhes?:Record<string,DetalhePneu>;motoristas?:Motorista[];motoristaDoVeiculo?:Record<string,string>;createdAt:string};
+export type Motorista={id:string;nome:string;telefone:string;validadeCnh?:string};
+/** Regra: foto de documento do veículo e de CNH NÃO é guardada, só os dados lidos e confirmados. Foto de pneu fica registrada (fotoPneu). */
+/** Lembrete só existe quando o cliente responde sim à pergunta (documento do veículo ou CNH). */
+export type Lembrete={id:string;tipo:"Documento do veículo"|"CNH";ref:string;vencimento:string;avisar:string};
+export type Cadastro={id:string;cliente:Cliente;empresa:Empresa|null;inventory:Inventory|null;sulcos:Record<string,number>;medidas?:Record<string,string>;kms?:Record<string,number>;engates?:Engate[];detalhes?:Record<string,DetalhePneu>;motoristas?:Motorista[];motoristaDoVeiculo?:Record<string,string>;lembretes?:Lembrete[];createdAt:string};
 /** Sugestões; o cliente pode digitar outro valor. */
 export const segmentos=["Rodoviário","Urbano","Fora de estrada / mineração","Agrícola","Florestal","Distribuição / entregas"];
 export const medidasComuns=["295/80 R22,5","275/80 R22,5","315/80 R22,5","385/65 R22,5","275/70 R22,5","215/75 R17,5","235/75 R17,5","1000 R20","1100 R22"];

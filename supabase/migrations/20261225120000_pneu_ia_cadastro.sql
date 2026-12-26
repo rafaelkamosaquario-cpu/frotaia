@@ -1,6 +1,9 @@
 -- Pneu IA: cadastro próprio (cliente → empresa → veículos → pneus).
 -- NÃO APLICADA. A prévia usa armazenamento local; falta decidir onde os dados
 -- do Pneu IA vão morar (este banco ou um projeto separado) antes de aplicar.
+-- REGRA (Scheffer, 2026-12-25): foto de documento do veículo e de CNH NÃO é guardada:
+-- a IA lê, o cliente confirma e só os dados ficam. Foto de pneu fica registrada.
+-- Lembrete de vencimento (documento/CNH) só é criado quando o cliente responde sim.
 create table if not exists public.pneu_ia_clientes (
   id uuid primary key default gen_random_uuid(),
   owner_id uuid not null references auth.users(id) on delete cascade,

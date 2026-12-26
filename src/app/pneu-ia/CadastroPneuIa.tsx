@@ -3,6 +3,7 @@ import {useState,type FormEvent} from 'react';
 import {applyCommand,configurationOf,emptyInventory} from '@/lib/frota/tireInventory';
 import {VeiculoForm} from './VeiculoForm';
 import {PneuForm} from './PneuForm';
+import {MotoristaForm} from './MotoristaForm';
 import {VehicleMap} from '@/app/frota/pneus/mapeamento/VehicleMap';
 import {carregarCadastros,comEmpresa,etapaLiberada,etapas,novoCadastro,proximaEtapa,salvarCadastros,clienteSchema,vidaInventario,dotSerieRepetido,segmentos,rebocado,engateAtivo,kmDoVeiculo,kmRodadoReboque,vincular,desvincular,atualizarKm,type Cadastro,type Etapa} from '@/lib/pneuIa/cadastro';
 
@@ -27,6 +28,7 @@ export default function CadastroPneuIa(){
  const leitura=etapa!=='cliente'&&(!atual||!etapaLiberada(atual,etapa));
  const vw=leitura?exemplo:atual,vwInv=vw?.inventory??null;
  function gravar(next:Cadastro,okMsg:string,go?:Etapa){
+  if(leitura){setMsg('Modo prévia: para salvar, cadastre as etapas anteriores primeiro.');return;}
   const l=[next,...list.filter(c=>c.id!==next.id)];setList(l);setId(next.id);salvarCadastros(window.localStorage,l);setMsg(okMsg);if(go)setEtapa(go);
  }
  function tentar(fn:()=>void){try{fn();}catch(e){const m=e instanceof Error?e.message:'Não foi possível salvar.';setMsg(m.startsWith('[')?'Confira os campos obrigatórios.':m);}}
@@ -49,8 +51,8 @@ export default function CadastroPneuIa(){
   <nav className="flex flex-wrap gap-2" aria-label="Etapas do cadastro">{etapas.map(s=><button key={s.id} className={button+(etapa===s.id?' bg-[#176fa6] text-white':'')} title={etapaLiberada(atual,s.id)?undefined:'Modo prévia: só para ver os campos'} onClick={()=>{setEtapa(s.id);setMsg('');}}>{s.label}</button>)}</nav>
   {msg&&<p role="status" className="rounded-lg border border-border p-3 text-sm">{msg}</p>}
 
-  {leitura&&<p className="rounded-lg border border-amber-500 bg-amber-100 p-3 text-sm text-amber-900">Modo prévia: aqui você só vê os campos desta etapa. Para salvar, cadastre as etapas anteriores.</p>}
-  <fieldset disabled={leitura} className="contents">
+  {leitura&&<p className="rounded-lg border border-amber-500 bg-amber-100 p-3 text-sm text-amber-900">Modo prévia: você pode ver e testar os campos desta etapa, mas para salvar precisa cadastrar as etapas anteriores.</p>}
+  <fieldset className="contents">
   {etapa==='cliente'&&<form key={'c'+id} className={box} onSubmit={e=>{const f=form(e);tentar(()=>{const cliente={nome:str(f,'nome'),documento:str(f,'documento'),whatsapp:str(f,'whatsapp'),email:str(f,'email')};if(vw)gravar({...vw,cliente:clienteSchema.parse(cliente)},'Cliente atualizado.','empresa');else gravar(novoCadastro(cliente),'Cliente cadastrado. Agora os dados da empresa.','empresa');});}}>
    <h2 className="text-lg font-semibold">1. Dados do cliente</h2><p className="text-sm text-muted-foreground">Quem contrata o Pneu IA: o dono ou gestor da frota.</p>
    <div className="grid gap-3 md:grid-cols-2"><Input name="nome" label="Nome do responsável" required defaultValue={vw?.cliente.nome}/><Input name="documento" label="CPF / CNPJ" defaultValue={vw?.cliente.documento}/><Input name="whatsapp" label="WhatsApp com DDD" required defaultValue={vw?.cliente.whatsapp}/><Input name="email" label="E-mail" type="email" defaultValue={vw?.cliente.email}/></div>
@@ -65,7 +67,7 @@ export default function CadastroPneuIa(){
 
   {etapa==='veiculos'&&vw&&vwInv&&<section className={box}>
    <h2 className="text-lg font-semibold">3. Veículos e implementos</h2><p className="text-sm text-muted-foreground">{vw.empresa?.razaoSocial}{vw.empresa?.segmento?` · ${vw.empresa.segmento}`:""} · {vwInv.vehicles.length} cadastrado(s). Mesma configuração por eixo do mapeamento RodoCore.</p>
-   <VeiculoForm onSave={(vehicle,km,medida)=>{let ok=false;tentar(()=>{const next=applyCommand(vwInv,{type:'vehicle',vehicle});let c:Cadastro={...vw,inventory:next,medidas:{...vw.medidas,[vehicle.id]:medida}};if(km!==null)c=atualizarKm(c,vehicle.id,km);gravar(c,`${km===null?'Semirreboque':'Veículo'} ${vehicle.plate} cadastrado. Cadastre outro ou siga para os pneus.`);ok=true;});return ok;}}/>
+   <VeiculoForm onLembrete={(placa,venc)=>gravar({...vw,lembretes:[...(vw.lembretes??[]),{id:crypto.randomUUID(),tipo:'Documento do veículo',ref:placa,vencimento:venc,avisar:'Gestor'}]},`Lembrete do documento do ${placa} criado.`)} onSave={(vehicle,km,medida)=>{let ok=false;tentar(()=>{const next=applyCommand(vwInv,{type:'vehicle',vehicle});let c:Cadastro={...vw,inventory:next,medidas:{...vw.medidas,[vehicle.id]:medida}};if(km!==null)c=atualizarKm(c,vehicle.id,km);gravar(c,`${km===null?'Semirreboque':'Veículo'} ${vehicle.plate} cadastrado. Cadastre outro ou siga para os pneus.`);ok=true;});return ok;}}/>
    {vwInv.vehicles.map(v=>{const k=kmDoVeiculo(vw,v),e=engateAtivo(vw,v.id),outro=e&&vwInv.vehicles.find(x=>x.id===(e.reboqueId===v.id?e.tratorId:e.reboqueId));return <details key={v.id} className={box}><summary className="cursor-pointer font-semibold">{v.plate} · {v.model} · {vw.medidas?.[v.id]?vw.medidas[v.id]+' · ':''}{rebocado(v)?'semirreboque':configurationOf(v).kind==='cavalo'?'quinta roda':'chassi'} · {k.km!==null?k.km.toLocaleString('pt-BR')+' km':rebocado(v)?'sem engate (sem KM)':'KM pendente'}{outro?` · engatado com ${outro.plate}`:''}</summary>
     {rebocado(v)?<p className="text-sm">{e?`Usa o KM do caminhão ${outro?.plate}.`:'Não está engatado.'} KM rodado em engates: {kmRodadoReboque(vw,v.id).toLocaleString('pt-BR')} km.</p>:<form className="flex flex-wrap items-end gap-2" onSubmit={ev=>{const f=form(ev);tentar(()=>gravar(atualizarKm(vw,v.id,Number(str(f,'km'))),`KM de ${v.plate} atualizado.`));}}><Input name="km" label="Atualizar KM atual" type="number" required/><button className={button}>Salvar KM</button></form>}</details>;})}
    {vwInv.vehicles.length>0&&<button className={primary} onClick={()=>setEtapa('motoristas')}>Seguir para os motoristas</button>}
@@ -73,8 +75,9 @@ export default function CadastroPneuIa(){
 
   {etapa==='motoristas'&&vw&&<>
    <section className={box}><h2 className="text-lg font-semibold">4. Motoristas</h2><p className="text-sm text-muted-foreground">Só nome e telefone. O motorista é vinculado ao veículo no Acoplamento.</p>
-    <form className="grid gap-3 md:grid-cols-3" onSubmit={e=>{const f=form(e);const nome=str(f,'nome'),telefone=str(f,'telefone');if(nome.length<2||telefone.replace(/\D/g,'').length<10){setMsg('Informe nome e telefone com DDD.');return;}gravar({...vw,motoristas:[...(vw.motoristas??[]),{id:crypto.randomUUID(),nome,telefone}]},`Motorista ${nome} cadastrado.`);e.currentTarget.reset();}}><Input name="nome" label="Nome" required/><Input name="telefone" label="Telefone com DDD" required/><button className={button+' self-end'}>Cadastrar motorista</button></form>
-    {(vw.motoristas??[]).map(m=><div key={m.id} className="flex items-center justify-between gap-2 rounded-lg border border-border p-2 text-sm"><span>{m.nome} · {m.telefone}</span><button className={button} onClick={()=>gravar({...vw,motoristas:(vw.motoristas??[]).filter(x=>x.id!==m.id)},`Motorista ${m.nome} removido.`)}>Remover</button></div>)}
+    <MotoristaForm onSave={m=>{if(m.nome.length<2||m.telefone.replace(/\D/g,'').length<10){setMsg('Informe nome e telefone com DDD.');return false;}if(leitura){setMsg('Modo prévia: para salvar, cadastre as etapas anteriores primeiro.');return false;}gravar({...vw,motoristas:[...(vw.motoristas??[]),{id:crypto.randomUUID(),...m}]},`Motorista ${m.nome} cadastrado.`);return true;}} onAviso={(nome,validade)=>gravar({...vw,lembretes:[...(vw.lembretes??[]),{id:crypto.randomUUID(),tipo:'CNH',ref:nome,vencimento:validade,avisar:'Motorista e gestor'}]},`Aviso da CNH de ${nome} criado.`)}/>
+    {(vw.motoristas??[]).map(m=><div key={m.id} className="flex items-center justify-between gap-2 rounded-lg border border-border p-2 text-sm"><span>{m.nome} · {m.telefone}{m.validadeCnh?` · CNH vence ${m.validadeCnh.split('-').reverse().join('/')}`:''}</span><button className={button} onClick={()=>gravar({...vw,motoristas:(vw.motoristas??[]).filter(x=>x.id!==m.id)},`Motorista ${m.nome} removido.`)}>Remover</button></div>)}
+   {(vw.lembretes??[]).length>0&&<div className="text-sm"><b>Lembretes ativos:</b><ul>{(vw.lembretes??[]).map(l=><li key={l.id}>{l.tipo} · {l.ref} · vence {l.vencimento.split('-').reverse().join('/')} · avisa {l.avisar}</li>)}</ul></div>}
    <button className={primary} onClick={()=>setEtapa('pneus')}>Seguir para os pneus</button>
    </section>
   </>}
