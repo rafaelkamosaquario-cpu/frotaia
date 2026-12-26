@@ -22,8 +22,8 @@ export function PneuForm({onSave}:{onSave:(p:NovoPneu)=>boolean}){
  const vazio={fire:'',dot:'',serial:''};
  const [feitos,setFeitos]=useState<{fire:string;dot:string;serial:string}[]>([]),[cur,setCur]=useState(vazio),[erro,setErro]=useState('');
  const [guia,setGuia]=useState<number|null>(null),[lidoPorFoto,setLidoPorFoto]=useState(''),[foto,setFoto]=useState('');
- const set=(k:keyof Campos,x:string)=>setV(o=>({...o,[k]:x}));
- const atual=feitos.length+1,rec=recapado(v.vida);
+ const set=(k:keyof Campos,x:string)=>setV(o=>{const n={...o,[k]:x};if(k==='condicao'&&x.startsWith('Recapado')&&n.vida===vidas[0])n.vida=vidas[1];if(k==='condicao'&&!x.startsWith('Recapado')&&recapado(n.vida))n.vida=vidas[0];return n;});
+ const atual=feitos.length+1,rec=recapado(v.vida)||v.condicao.startsWith('Recapado');
  function limpar(){setV(inicial());setQuantidade(1);setFeitos([]);setCur(vazio);setGuia(null);setLidoPorFoto('');setFoto('');}
  const p=guia!==null?perguntas[guia]:null;
  return <form className="space-y-3" onSubmit={e=>{e.preventDefault();if(guia!==null)return;
